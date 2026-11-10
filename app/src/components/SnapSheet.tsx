@@ -9,11 +9,14 @@ import {
 } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Animated, {
+  ReduceMotion,
   runOnJS,
   useAnimatedReaction,
   useAnimatedStyle,
+  useReducedMotion,
   useSharedValue,
   withSpring,
+  withTiming,
 } from "react-native-reanimated";
 
 const SPRING = {
@@ -29,6 +32,9 @@ const ENTER_SPRING = {
   mass: 0.9,
   overshootClamping: true,
 } as const;
+
+/** Con "reducir movimiento" el sheet aparece y se va con un fundido, sin deslizarse. */
+const FADE = { duration: 200, reduceMotion: ReduceMotion.Never } as const;
 
 const VELOCITY_SNAP = 700;
 
@@ -100,6 +106,7 @@ export function SnapSheet({
   const skipExpandedEffect = useRef(false);
   const armed = useRef(false);
 
+  const reduceMotion = useReducedMotion();
   const [headerHeight, setHeaderHeight] = useState(0);
   const [bodyHeight, setBodyHeight] = useState(0);
 
@@ -144,7 +151,7 @@ export function SnapSheet({
         translateY.value = target;
         armed.current = true;
         if (visible) {
-          translateY.value = withSpring(0, ENTER_SPRING);
+          translateY.value = reduceMotion ? withTiming(0, FADE) : withSpring(0, ENTER_SPRING);
         } else {
           runOnJS(notifyExited)();
         }
@@ -152,20 +159,24 @@ export function SnapSheet({
       }
       height.value = withSpring(target, { ...SPRING, velocity });
     },
-    [headerHeight, bodyHeight, maxHeight, fill, height, translateY, visible, notifyExited],
+    [headerHeight, bodyHeight, maxHeight, fill, height, translateY, visible, notifyExited, reduceMotion],
   );
 
   useEffect(() => {
     if (!armed.current) return;
     if (visible) {
-      translateY.value = withSpring(0, ENTER_SPRING);
+      translateY.value = reduceMotion ? withTiming(0, FADE) : withSpring(0, ENTER_SPRING);
       return;
     }
     const hideTo = height.value > 0 ? height.value : 420;
-    translateY.value = withSpring(hideTo, ENTER_SPRING, (finished) => {
+    const onDone = (finished?: boolean) => {
+      "worklet";
       if (finished) runOnJS(notifyExited)();
-    });
-  }, [visible, notifyExited, height, translateY]);
+    };
+    translateY.value = reduceMotion
+      ? withTiming(hideTo, FADE, onDone)
+      : withSpring(hideTo, ENTER_SPRING, onDone);
+  }, [visible, notifyExited, height, translateY, reduceMotion]);
 
   useEffect(() => {
     if (skipExpandedEffect.current) {
@@ -235,7 +246,7 @@ export function SnapSheet({
     const travel = Math.max(nextHeight, 1);
     return {
       opacity: Math.max(0, 1 - offset / travel),
-      transform: [{ translateY: offset }],
+      transform: [{ translateY: reduceMotion ? 0 : offset }],
     };
   });
 
@@ -275,7 +286,7 @@ export function SnapSheet({
       ]}
     >
       <Animated.View style={[{ maxHeight, width: "100%" }, motionStyle]}>
-        <View className="rounded-t-[28px] bg-white shadow-[0_-10px_30px_rgba(17,17,17,0.12)] dark:bg-[#10151d] dark:shadow-[0_-10px_30px_rgba(0,0,0,0.5)]">
+        <View className="rounded-t-[28px] bg-surface shadow-[0_-6px_24px_rgba(17,17,17,0.08)] dark:shadow-[0_-8px_28px_rgba(0,0,0,0.5)]">
         <Animated.View
           style={[
             { overflow: "hidden", borderTopLeftRadius: 28, borderTopRightRadius: 28 },
@@ -283,15 +294,15 @@ export function SnapSheet({
           ]}
         >
           <GestureDetector gesture={gesture}>
-            <View onLayout={onHeaderLayout} className="px-5 pt-3">
+            <View onLayout={onHeaderLayout} className="px-5 pt-1">
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel={expanded ? "Recoger menú" : "Desplegar menú"}
                 onPress={toggle}
-                hitSlop={12}
-                className="items-center pb-3"
+                hitSlop={{ top: 12, bottom: 8, left: 40, right: 40 }}
+                className="mb-1.5 h-6 items-center justify-center self-center px-6"
               >
-                <View className="h-1 w-9 rounded-sm bg-[#e0e0e5] dark:bg-[#2c3441]" />
+                <View className="h-1.25 w-9 rounded-full bg-handle" />
               </Pressable>
               {headerNode}
             </View>
@@ -305,7 +316,7 @@ export function SnapSheet({
             automaticallyAdjustKeyboardInsets={fill}
             onContentSizeChange={onBodySize}
             style={canScroll ? { flex: 1 } : { flexGrow: 0 }}
-            contentContainerClassName="px-5 pb-4 pt-4"
+            contentContainerClassName="px-5 pb-5 pt-2"
             contentContainerStyle={fill ? { flexGrow: 1 } : undefined}
             pointerEvents={expanded ? "auto" : "none"}
           >

@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { type ComponentRef, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Keyboard,
@@ -9,15 +9,19 @@ import {
   TextInput,
   View,
 } from "react-native";
-import MaterialIcons from "@expo/vector-icons/MaterialIcons";
 import { Image } from "expo-image";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { useAuth } from "@/auth";
+import { Icon } from "@/components/Icon";
 import { MyContributions } from "@/components/MyContributions";
+import { Button, IconButton } from "@/components/ui/Button";
+import { Chip, Notice, SegmentedControl } from "@/components/ui/parts";
+import { T } from "@/components/ui/type";
 import { useMapPanel } from "@/map-panel";
 
 type AuthMode = "login" | "register";
+type TextInputRef = ComponentRef<typeof TextInput>;
 
 function Avatar({ uri, size }: { uri: string | null; size: number }) {
   if (uri) {
@@ -33,11 +37,8 @@ function Avatar({ uri, size }: { uri: string | null; size: number }) {
   }
 
   return (
-    <View
-      className="items-center justify-center rounded-full bg-[#f2f2f4]"
-      style={{ width: size, height: size }}
-    >
-      <MaterialIcons name="person" size={Math.round(size * 0.45)} color="#8e8e93" />
+    <View className="items-center justify-center rounded-full bg-surface" style={{ width: size, height: size }}>
+      <Icon name="person" size={Math.round(size * 0.45)} colorClassName="accent-faint" />
     </View>
   );
 }
@@ -67,21 +68,28 @@ function Field({
   editable?: boolean;
   returnKeyType?: "next" | "go" | "done";
   onSubmitEditing?: () => void;
-  inputRef?: React.Ref<TextInput>;
+  inputRef?: React.Ref<TextInputRef>;
 }) {
   const [hidden, setHidden] = useState(Boolean(secure));
+  const [focused, setFocused] = useState(false);
 
   return (
-    <View className="mb-3">
-      <Text className="mb-1.5 text-[13px] font-semibold text-[#8e8e93]">{label}</Text>
-      <View className="h-12 flex-row items-center rounded-2xl bg-[#f5f5f7] px-3.5">
+    <View className="mb-3.5">
+      <Text className="mb-1.5 text-[13px] font-semibold text-ink-2">{label}</Text>
+      <View
+        className={`h-13 flex-row items-center rounded-2xl border-2 bg-grouped px-3.5 ${
+          focused ? "border-ink bg-surface" : "border-transparent"
+        }`}
+      >
         <TextInput
           ref={inputRef}
           value={value}
           onChangeText={onChange}
           placeholder={placeholder}
-          placeholderTextColor="#8e8e93"
-          className="min-w-0 flex-1 font-sans text-[16px] text-[#111111]"
+          placeholderTextColorClassName="accent-faint"
+          selectionColorClassName="accent-brand"
+          cursorColorClassName="accent-brand"
+          className="min-w-0 flex-1 font-sans text-[16px] text-ink"
           style={{ margin: 0, includeFontPadding: false }}
           keyboardType={keyboardType ?? "default"}
           autoCapitalize={keyboardType === "email-address" ? "none" : "sentences"}
@@ -92,6 +100,8 @@ function Field({
           editable={editable}
           returnKeyType={returnKeyType}
           onSubmitEditing={onSubmitEditing}
+          onFocus={() => setFocused(true)}
+          onBlur={() => setFocused(false)}
           blurOnSubmit={!onSubmitEditing}
           underlineColorAndroid="transparent"
           accessibilityLabel={label}
@@ -101,22 +111,13 @@ function Field({
             accessibilityRole="button"
             accessibilityLabel={hidden ? "Mostrar contraseña" : "Ocultar contraseña"}
             onPress={() => setHidden((prev) => !prev)}
-            hitSlop={8}
-            className="ml-2 active:opacity-70"
+            hitSlop={10}
+            className="ml-2 active:opacity-60"
           >
-            <MaterialIcons name={hidden ? "visibility" : "visibility-off"} size={20} color="#8e8e93" />
+            <Icon name={hidden ? "visibility" : "visibility-off"} size={20} colorClassName="accent-muted" />
           </Pressable>
         ) : null}
       </View>
-    </View>
-  );
-}
-
-function ErrorBox({ message }: { message: string }) {
-  return (
-    <View className="mb-3 flex-row items-start rounded-2xl border border-[rgba(180,40,40,0.18)] bg-[#fff5f5] px-3.5 py-3">
-      <MaterialIcons name="info-outline" size={18} color="#8a1f1f" />
-      <Text className="ml-2 flex-1 text-sm font-semibold leading-5 text-[#8a1f1f]">{message}</Text>
     </View>
   );
 }
@@ -128,8 +129,8 @@ export function ProfileScreen() {
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const emailRef = useRef<TextInput>(null);
-  const passwordRef = useRef<TextInput>(null);
+  const emailRef = useRef<TextInputRef>(null);
+  const passwordRef = useRef<TextInputRef>(null);
 
   const submitDisabled = busy || email.trim().length === 0 || password.length < 6;
 
@@ -160,99 +161,74 @@ export function ProfileScreen() {
       >
         <View className="mb-6 flex-row items-start">
           <View className="min-w-0 flex-1 pr-3">
-            <Text className="text-[28px] font-extrabold tracking-tight text-[#111111]">Perfil</Text>
-            <Text className="mt-1 font-sans text-[15px] text-[#8e8e93]">{subtitle}</Text>
+            <Text className={`${T.largeTitle} text-ink`}>Perfil</Text>
+            <Text className={`${T.body} mt-1 text-muted`} numberOfLines={1}>
+              {subtitle}
+            </Text>
           </View>
-          <Pressable
-            accessibilityRole="button"
+          <IconButton
+            icon="close"
             accessibilityLabel="Cerrar perfil"
             onPress={() => {
               Keyboard.dismiss();
               setProfileOpen(false);
             }}
-            hitSlop={8}
-            className="size-8 items-center justify-center rounded-full bg-[#f2f2f4] active:opacity-80"
-          >
-            <MaterialIcons name="close" size={18} color="#3a3a3c" />
-          </Pressable>
+            className="mt-1"
+          />
         </View>
 
         {loading ? (
           <View className="items-center py-16">
-            <ActivityIndicator size="small" color="#111111" />
-            <Text className="mt-2 font-sans text-sm text-[#8e8e93]">Cargando perfil…</Text>
+            <ActivityIndicator size="small" colorClassName="accent-ink" />
+            <Text className={`${T.sub} mt-2 text-muted`}>Cargando perfil…</Text>
           </View>
         ) : profile ? (
           <View>
-            <View className="items-center pb-2">
-              <Avatar uri={profile.avatarUrl} size={88} />
-              <Text className="mt-4 text-center text-[18px] font-bold text-[#111111]">
-                {profile.fullName ?? "Tu cuenta"}
-              </Text>
+            <View className="items-center rounded-3xl bg-grouped px-5 py-6">
+              <Avatar uri={profile.avatarUrl} size={80} />
+              <Text className={`${T.title2} mt-3.5 text-center text-ink`}>{profile.fullName ?? "Tu cuenta"}</Text>
               {profile.email ? (
-                <Text className="mt-1 text-center font-sans text-[13px] text-[#8e8e93]">{profile.email}</Text>
+                <Text className={`${T.sub} mt-1 text-center text-muted`}>{profile.email}</Text>
               ) : null}
               {profile.role === "admin" ? (
-                <View className="mt-3 rounded-full bg-[#f2f2f4] px-3 py-1">
-                  <Text className="text-[11px] font-bold uppercase tracking-wide text-[#3a3a3c]">
-                    Administrador
-                  </Text>
+                <View className="mt-3 items-center">
+                  <Chip label="Administrador" icon="shield" tone="brand" />
                 </View>
               ) : null}
             </View>
 
-            {error ? <ErrorBox message={error} /> : null}
+            {error ? <Notice tone="danger" text={error} className="mt-4" /> : null}
 
             <MyContributions userId={profile.id} />
 
-            <Pressable
-              accessibilityRole="button"
+            <Button
+              label="Cerrar sesión"
+              icon="logout"
+              variant="outline"
               accessibilityLabel="Cerrar sesión"
               onPress={() => {
                 void signOut();
               }}
-              className="mt-6 h-12 flex-row items-center justify-center rounded-2xl bg-[#f2f2f4] active:opacity-80"
-            >
-              <MaterialIcons name="logout" size={18} color="#111111" />
-              <Text className="ml-2 text-[15px] font-bold text-[#111111]">Cerrar sesión</Text>
-            </Pressable>
+              className="mt-8"
+            />
           </View>
         ) : (
           <View>
-            <View className="mb-5 flex-row rounded-2xl bg-[#f5f5f7] p-1">
-              <Pressable
-                accessibilityRole="tab"
-                accessibilityState={{ selected: mode === "login" }}
-                onPress={() => setMode("login")}
-                className={`h-10 flex-1 items-center justify-center rounded-xl ${
-                  mode === "login" ? "bg-white" : ""
-                }`}
-              >
-                <Text className={`text-[14px] font-bold ${mode === "login" ? "text-[#111111]" : "text-[#8e8e93]"}`}>
-                  Entrar
-                </Text>
-              </Pressable>
-              <Pressable
-                accessibilityRole="tab"
-                accessibilityState={{ selected: mode === "register" }}
-                onPress={() => setMode("register")}
-                className={`h-10 flex-1 items-center justify-center rounded-xl ${
-                  mode === "register" ? "bg-white" : ""
-                }`}
-              >
-                <Text
-                  className={`text-[14px] font-bold ${mode === "register" ? "text-[#111111]" : "text-[#8e8e93]"}`}
-                >
-                  Crear cuenta
-                </Text>
-              </Pressable>
-            </View>
+            <SegmentedControl
+              options={[
+                { id: "login", label: "Entrar" },
+                { id: "register", label: "Crear cuenta" },
+              ]}
+              value={mode}
+              onChange={setMode}
+              className="mb-5"
+            />
 
-            <Text className="mb-5 font-sans text-[13px] leading-5 text-[#8e8e93]">
+            <Text className={`${T.sub} mb-5 text-muted`}>
               El mapa se puede usar sin cuenta. Con una cuenta puedes aportar información de los espacios y seguir su revisión.
             </Text>
 
-            {error ? <ErrorBox message={error} /> : null}
+            {error ? <Notice tone="danger" text={error} className="mb-4" /> : null}
 
             {mode === "register" ? (
               <Field
@@ -294,20 +270,14 @@ export function ProfileScreen() {
               onSubmitEditing={submit}
             />
 
-            <Pressable
-              accessibilityRole="button"
+            <Button
+              label={busy ? "Enviando…" : mode === "register" ? "Crear cuenta" : "Entrar"}
               accessibilityLabel={mode === "register" ? "Crear cuenta" : "Entrar"}
-              disabled={submitDisabled}
+              disabled={submitDisabled && !busy}
+              loading={busy}
               onPress={submit}
-              className={`mt-2 h-12 flex-row items-center justify-center rounded-2xl bg-[#111111] active:opacity-80 ${
-                submitDisabled ? "opacity-40" : ""
-              }`}
-            >
-              {busy ? <ActivityIndicator size="small" color="#ffffff" /> : null}
-              <Text className={`text-[15px] font-bold text-white ${busy ? "ml-2" : ""}`}>
-                {busy ? "Enviando…" : mode === "register" ? "Crear cuenta" : "Entrar"}
-              </Text>
-            </Pressable>
+              className="mt-3"
+            />
           </View>
         )}
       </ScrollView>

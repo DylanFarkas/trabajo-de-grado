@@ -8,3 +8,67 @@
   --font-bold: 'SNPro_700Bold';
   --font-extrabold: 'SNPro_800ExtraBold';
 }
+
+/*
+ * Paleta de la app. Blanco y negro como base; el rojo Univalle (#EB1D00) solo
+ * marca identidad y destino. El azul (`route`) queda para la ruta y tu ubicación.
+ * `ink-*` es texto: ink > ink-2 > muted > faint. `muted` cumple AA sobre blanco.
+ */
+@layer theme {
+  :root {
+    @variant light {
+      --color-ink: #111111;
+      --color-ink-2: #3a3a3c;
+      --color-muted: #6e6e73;
+      --color-faint: #a1a1a6;
+      --color-on-ink: #ffffff;
+
+      --color-surface: #ffffff;
+      --color-elevated: #ffffff;
+      --color-grouped: #f5f5f7;
+      --color-fill: #efeff2;
+      --color-fill-strong: #e4e4e8;
+      --color-hairline: #e8e8ed;
+      --color-handle: #d8d8dd;
+      --color-thumb: #ffffff;
+
+      --color-brand: #eb1d00;
+      --color-brand-ink: #b81600;
+      --color-brand-wash: #fdece9;
+      --color-on-brand: #ffffff;
+
+      --color-route: #2563eb;
+      --color-success: #1f7a45;
+      --color-success-wash: #e9f6ee;
+      --color-warning: #9a5b00;
+      --color-warning-wash: #fff6e3;
+    }
+    @variant dark {
+      --color-ink: #f2f4f7;
+      --color-ink-2: #c5ccd6;
+      --color-muted: #8b95a5;
+      --color-faint: #5f6978;
+      --color-on-ink: #0b0f16;
+
+      --color-surface: #10151d;
+      --color-elevated: #161d27;
+      --color-grouped: #18202a;
+      --color-fill: #1f2632;
+      --color-fill-strong: #2a3342;
+      --color-hairline: #232c3a;
+      --color-handle: #2c3441;
+      --color-thumb: #2a3342;
+
+      --color-brand: #ff4a2e;
+      --color-brand-ink: #ff8a78;
+      --color-brand-wash: #2a1714;
+      --color-on-brand: #ffffff;
+
+      --color-route: #60a5fa;
+      --color-success: #6fce8f;
+      --color-success-wash: #15271c;
+      --color-warning: #f5c46b;
+      --color-warning-wash: #2a2213;
+    }
+  }
+}

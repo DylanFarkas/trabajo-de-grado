@@ -1,9 +1,14 @@
-import { Pressable, Text, View } from "react-native";
+import { Text, View } from "react-native";
 
 import { Icon } from "@/components/Icon";
 import { OfficialMark } from "@/components/OfficialMark";
 import type { RouteSlot } from "@/components/RouteSheet";
 import { SnapSheet } from "@/components/SnapSheet";
+import { Button, type IconName } from "@/components/ui/Button";
+import { PressableScale } from "@/components/ui/PressableScale";
+import { Chip } from "@/components/ui/parts";
+import { SheetHeader } from "@/components/ui/SheetHeader";
+import { T } from "@/components/ui/type";
 
 export type PlacePreview = {
   title: string;
@@ -26,6 +31,38 @@ type ExploreSheetProps = {
   onExited?: () => void;
 };
 
+function ActionTile({
+  icon,
+  label,
+  accessibilityLabel,
+  accessibilityHint,
+  onPress,
+  className = "",
+}: {
+  icon: IconName;
+  label: string;
+  accessibilityLabel: string;
+  accessibilityHint?: string;
+  onPress: () => void;
+  className?: string;
+}) {
+  return (
+    <PressableScale
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
+      accessibilityHint={accessibilityHint}
+      haptic="tap"
+      onPress={onPress}
+      className={`h-16 min-w-0 flex-1 items-center justify-center rounded-2xl bg-fill px-2 ${className}`}
+    >
+      <Icon name={icon} size={20} colorClassName="accent-ink" />
+      <Text className={`${T.subStrong} mt-1 text-ink`} numberOfLines={1}>
+        {label}
+      </Text>
+    </PressableScale>
+  );
+}
+
 export function ExploreSheet({
   bottomOffset,
   maxHeight,
@@ -37,6 +74,8 @@ export function ExploreSheet({
   visible,
   onExited,
 }: ExploreSheetProps) {
+  const meta = [place.subtitle, place.categories.join(" · ")].filter(Boolean).join(" · ") || "Campus";
+
   return (
     <SnapSheet
       bottomOffset={bottomOffset}
@@ -45,82 +84,68 @@ export function ExploreSheet({
       visible={visible}
       onExited={onExited}
       header={({ expanded, toggle }) => (
-        <View className="flex-row items-start">
-          <Pressable
-            accessible={false}
-            onPress={toggle}
-            className="mr-3 size-12 items-center justify-center rounded-2xl bg-[#111111] active:opacity-80 dark:bg-[#f2f4f7]"
-          >
-            <Text className="text-[11px] font-extrabold text-white dark:text-[#0b0f16]" numberOfLines={1}>
-              {(place.code || place.title).slice(0, 3)}
-            </Text>
-          </Pressable>
-          <Pressable accessible={false} onPress={toggle} className="mr-2 min-w-0 flex-1 active:opacity-70">
-            <Text className="text-lg font-bold leading-6 tracking-tight text-[#111111] dark:text-[#f2f4f7]" numberOfLines={2}>
-              {place.title}
-            </Text>
-            <Text className="mt-0.5 font-sans text-[13px] text-[#8e8e93] dark:text-[#8b95a5]" numberOfLines={1}>
-              {[place.subtitle, place.categories.join(" · ")].filter(Boolean).join(" · ") || "Campus"}
-            </Text>
-            <OfficialMark official={place.official} className="mt-1" />
-          </Pressable>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={expanded ? "Minimizar lugar" : "Mostrar lugar"}
-            onPress={toggle}
-            hitSlop={6}
-            className="mr-2 size-8 items-center justify-center rounded-full bg-[#f2f2f4] active:opacity-80 dark:bg-[#1f2632]"
-          >
-            <Icon
-              name={expanded ? "expand-more" : "expand-less"}
-              size={20}
-              colorClassName="accent-[#3a3a3c] dark:accent-[#c5ccd6]"
-            />
-          </Pressable>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Cerrar"
-            onPress={onClosePlace}
-            hitSlop={8}
-            className="size-8 items-center justify-center rounded-full bg-[#f2f2f4] active:opacity-80 dark:bg-[#1f2632]"
-          >
-            <Icon name="close" size={18} colorClassName="accent-[#3a3a3c] dark:accent-[#c5ccd6]" />
-          </Pressable>
-        </View>
+        <SheetHeader
+          size="context"
+          title={place.title}
+          leading={
+            <View className="size-12 items-center justify-center rounded-2xl bg-ink">
+              <Text className="text-[12px] font-extrabold text-on-ink" numberOfLines={1}>
+                {(place.code || place.title).slice(0, 3)}
+              </Text>
+            </View>
+          }
+          subtitle={
+            <View className="flex-row items-center">
+              <Text className={`${T.sub} min-w-0 shrink text-muted`} numberOfLines={1}>
+                {meta}
+              </Text>
+              {place.official != null ? (
+                <>
+                  <View className="mx-1.5 size-0.75 rounded-full bg-faint" />
+                  <OfficialMark official={place.official} />
+                </>
+              ) : null}
+            </View>
+          }
+          expanded={expanded}
+          onToggle={toggle}
+          toggleLabel="lugar"
+          onClose={onClosePlace}
+        />
       )}
     >
       {place.detail ? (
-        <Text className="font-sans text-[13px] text-[#8e8e93] dark:text-[#8b95a5]">{place.detail}</Text>
+        <Chip
+          label={place.detail}
+          icon={/baño/i.test(place.detail) ? "wc" : "info-outline"}
+          className="mb-4 self-start"
+        />
       ) : null}
 
-      <Pressable
-        accessibilityRole="button"
+      <Button
+        label="Cómo llegar"
+        icon="near-me"
         accessibilityLabel={`Cómo llegar a ${place.title}`}
         onPress={() => onUsePlace("destination")}
-        className="mt-4 h-12 flex-row items-center justify-center rounded-2xl bg-[#111111] active:opacity-80 dark:bg-[#f2f4f7]"
-      >
-        <Icon name="near-me" size={18} colorClassName="accent-white dark:accent-[#0b0f16]" />
-        <Text className="ml-2 text-[15px] font-bold text-white dark:text-[#0b0f16]">Cómo llegar</Text>
-      </Pressable>
-      {onOpenDetails ? (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={`Ver más detalles de ${place.title}`}
-          onPress={onOpenDetails}
-          className="mt-2 h-12 flex-row items-center justify-center rounded-2xl bg-[#f2f2f4] active:opacity-80 dark:bg-[#1f2632]"
-        >
-          <Icon name="info-outline" size={18} colorClassName="accent-[#111111] dark:accent-[#f2f4f7]" />
-          <Text className="ml-2 text-[15px] font-bold text-[#111111] dark:text-[#f2f4f7]">Ver más detalles</Text>
-        </Pressable>
-      ) : null}
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={`Salir desde ${place.title}`}
-        onPress={() => onUsePlace("origin")}
-        className="mt-1 h-11 items-center justify-center active:opacity-60"
-      >
-        <Text className="text-sm font-semibold text-[#3a3a3c] dark:text-[#c5ccd6]">Salir desde aquí</Text>
-      </Pressable>
+      />
+      <View className="mt-2.5 flex-row">
+        <ActionTile
+          icon="trip-origin"
+          label="Ruta desde aquí"
+          accessibilityLabel={`Salir desde ${place.title}`}
+          accessibilityHint="Usa este lugar como punto de salida"
+          onPress={() => onUsePlace("origin")}
+        />
+        {onOpenDetails ? (
+          <ActionTile
+            icon="info-outline"
+            label="Detalles"
+            accessibilityLabel={`Ver más detalles de ${place.title}`}
+            onPress={onOpenDetails}
+            className="ml-2.5"
+          />
+        ) : null}
+      </View>
     </SnapSheet>
   );
 }

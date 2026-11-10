@@ -2,6 +2,9 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Animated, Easing, Pressable, Text, View } from "react-native";
 
 import { Icon } from "@/components/Icon";
+import { Button, IconButton } from "@/components/ui/Button";
+import { Notice } from "@/components/ui/parts";
+import { T } from "@/components/ui/type";
 import { categoryLabel, type ActiveClosure, type ClosureVote } from "@/closures";
 import { formatDistance } from "@/routing/graph";
 
@@ -46,46 +49,38 @@ export function ClosureReportBar({
   return (
     <>
       <View
-        className="absolute left-4 right-4 z-30 flex-row items-center rounded-full bg-white py-2 pl-2 pr-2 shadow-[0_12px_28px_rgba(17,17,17,0.18)] dark:bg-[#141b25] dark:shadow-[0_12px_28px_rgba(0,0,0,0.55)]"
+        className="absolute left-4 right-4 z-30 flex-row items-center rounded-full bg-elevated py-2 pl-2 pr-2 shadow-[0_8px_24px_rgba(17,17,17,0.16)] dark:shadow-[0_12px_28px_rgba(0,0,0,0.55)]"
         style={{ top }}
       >
-        <View className="size-9 items-center justify-center rounded-full bg-[#b42318] dark:bg-[#d92d20]">
-          <Icon name="block" size={18} colorClassName="accent-white" />
+        <View className="size-9 items-center justify-center rounded-full bg-brand">
+          <Icon name="block" size={18} colorClassName="accent-on-brand" />
         </View>
         <View className="ml-2.5 min-w-0 flex-1">
-          <Text className="text-[14px] font-bold leading-4.5 text-[#111111] dark:text-[#f2f4f7]" numberOfLines={1}>
+          <Text className="text-[14px] font-bold leading-[18px] text-ink" numberOfLines={1}>
             Reportando vía cerrada
           </Text>
-          <Text className="font-sans text-[11px] leading-3.5 text-[#8e8e93] dark:text-[#8b95a5]" numberOfLines={1}>
+          <Text className="font-sans text-[12px] leading-4 text-muted" numberOfLines={1}>
             Paso 1 de 2 · Elige los tramos en el mapa
           </Text>
         </View>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Salir del modo reporte"
-          onPress={onCancel}
-          hitSlop={6}
-          className="size-9 items-center justify-center rounded-full bg-[#f2f2f4] active:opacity-80 dark:bg-[#212a37]"
-        >
-          <Icon name="close" size={18} colorClassName="accent-[#3a3a3c] dark:accent-[#c5ccd6]" />
-        </Pressable>
+        <IconButton icon="close" accessibilityLabel="Salir del modo reporte" onPress={onCancel} />
       </View>
 
       <View
-        className="absolute left-4 right-4 z-30 rounded-3xl bg-white px-4 pb-4 pt-3.5 shadow-[0_12px_28px_rgba(17,17,17,0.2)] dark:bg-[#141b25] dark:shadow-[0_12px_28px_rgba(0,0,0,0.55)]"
+        className="absolute left-4 right-4 z-30 rounded-[28px] bg-elevated px-4 pb-4 pt-4 shadow-[0_12px_28px_rgba(17,17,17,0.18)] dark:shadow-[0_12px_28px_rgba(0,0,0,0.55)]"
         style={{ bottom }}
         onLayout={(event) => onHeight?.(Math.round(event.nativeEvent.layout.height) + bottom)}
       >
         <View className="flex-row items-center">
-          <Text className="min-w-0 flex-1 text-[16px] font-bold text-[#111111] dark:text-[#f2f4f7]" numberOfLines={1}>
+          <Text className={`${T.headline} min-w-0 flex-1 text-ink`} numberOfLines={1}>
             {hasSelection
               ? selectedCount === 1
                 ? "1 tramo elegido"
                 : `${selectedCount} tramos elegidos`
               : "Toca la vía cerrada"}
           </Text>
-          <View className="ml-2 rounded-full bg-[#f2f2f4] px-2 py-0.5 dark:bg-[#212a37]">
-            <Text className="text-[11px] font-bold text-[#6e6e73] dark:text-[#8b95a5]">
+          <View className="ml-2 rounded-full bg-fill px-2 py-0.5">
+            <Text className="text-[12px] font-bold text-ink-2">
               {selectedCount}/{maxSegments}
             </Text>
           </View>
@@ -93,79 +88,51 @@ export function ClosureReportBar({
 
         {placeLabel ? (
           <View className="mt-1.5 flex-row items-center">
-            <Icon name="place" size={14} colorClassName="accent-[#b42318] dark:accent-[#ff9b93]" />
-            <Text className="ml-1 min-w-0 flex-1 font-sans text-[12px] text-[#6e6e73] dark:text-[#8b95a5]" numberOfLines={1}>
+            <Icon name="place" size={14} colorClassName="accent-brand" />
+            <Text className={`${T.caption} ml-1 min-w-0 flex-1 text-muted`} numberOfLines={1}>
               {placeLabel}
             </Text>
           </View>
         ) : null}
 
-        <View
-          className={`mt-2.5 flex-row items-start rounded-2xl px-3 py-2.5 ${
-            hint ? "bg-[#fff7e6] dark:bg-[#2a2213]" : "bg-[#f5f5f7] dark:bg-[#18202a]"
-          }`}
-        >
-          <Icon
-            name={hint ? "info-outline" : "touch-app"}
-            size={16}
-            colorClassName={
-              hint ? "accent-[#9a5b00] dark:accent-[#f5c46b]" : "accent-[#6e6e73] dark:accent-[#8b95a5]"
-            }
-          />
-          <Text
-            className={`ml-2 min-w-0 flex-1 font-sans text-[12px] leading-4.5 ${
-              hint ? "text-[#9a5b00] dark:text-[#f5c46b]" : "text-[#6e6e73] dark:text-[#8b95a5]"
-            }`}
-          >
-            {hint ?? instruction}
-          </Text>
-        </View>
+        <Notice
+          tone={hint ? "warning" : "neutral"}
+          icon={hint ? "info-outline" : "touch-app"}
+          text={hint ?? instruction}
+          className="mt-3"
+        />
 
         {hasSelection ? (
-          <View className="mt-2.5 flex-row">
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Deshacer último tramo"
-              onPress={onUndo}
-              className="h-9 flex-row items-center rounded-full px-3 active:opacity-70"
-            >
-              <Icon name="undo" size={16} colorClassName="accent-[#6e6e73] dark:accent-[#8b95a5]" />
-              <Text className="ml-1.5 text-[13px] font-semibold text-[#6e6e73] dark:text-[#8b95a5]">Deshacer</Text>
-            </Pressable>
-            <Pressable
-              accessibilityRole="button"
+          <View className="mt-2 flex-row">
+            <Button label="Deshacer" icon="undo" size="sm" variant="plain" accessibilityLabel="Deshacer último tramo" onPress={onUndo} />
+            <Button
+              label="Limpiar"
+              icon="delete-outline"
+              size="sm"
+              variant="plain"
               accessibilityLabel="Quitar todos los tramos"
               onPress={onClear}
-              className="h-9 flex-row items-center rounded-full px-3 active:opacity-70"
-            >
-              <Icon name="delete-outline" size={16} colorClassName="accent-[#6e6e73] dark:accent-[#8b95a5]" />
-              <Text className="ml-1.5 text-[13px] font-semibold text-[#6e6e73] dark:text-[#8b95a5]">Limpiar</Text>
-            </Pressable>
+            />
           </View>
         ) : null}
 
         <View className="mt-3 flex-row">
-          <Pressable
-            accessibilityRole="button"
+          <Button
+            label="Cancelar"
+            variant="secondary"
             accessibilityLabel="Cancelar reporte"
             onPress={onCancel}
-            className="h-12 flex-1 items-center justify-center rounded-full bg-[#f2f2f4] active:opacity-80 dark:bg-[#212a37]"
-          >
-            <Text className="text-[14px] font-bold text-[#3a3a3c] dark:text-[#c5ccd6]">Cancelar</Text>
-          </Pressable>
-          <Pressable
-            accessibilityRole="button"
+            className="flex-1"
+          />
+          <Button
+            label="Continuar"
+            trailingIcon="arrow-forward"
+            variant="brand"
             accessibilityLabel={hasSelection ? "Continuar: describir el cierre" : "Continuar (elige al menos un tramo)"}
-            accessibilityState={{ disabled: !hasSelection }}
             disabled={!hasSelection}
             onPress={onContinue}
-            className={`ml-2 h-12 flex-[1.4] flex-row items-center justify-center rounded-full bg-[#b42318] active:opacity-80 dark:bg-[#d92d20] ${
-              hasSelection ? "" : "opacity-30"
-            }`}
-          >
-            <Text className="text-[14px] font-bold text-white">Continuar</Text>
-            <Icon name="arrow-forward" size={17} colorClassName="accent-white" />
-          </Pressable>
+            className="ml-2 flex-[1.4]"
+          />
         </View>
       </View>
     </>
@@ -299,7 +266,7 @@ export function ClosurePromptCard({
       style={[{ position: "absolute", left: 16, right: 16, zIndex: 30, bottom }, presenceStyle]}
       accessibilityRole="alert"
     >
-      <View className="rounded-3xl bg-white px-3.5 pb-5 pt-3.5 shadow-[0_12px_28px_rgba(17,17,17,0.2)] dark:bg-[#141b25] dark:shadow-[0_12px_28px_rgba(0,0,0,0.55)]">
+      <View className="rounded-[28px] bg-elevated px-4 pb-5 pt-4 shadow-[0_12px_28px_rgba(17,17,17,0.18)] dark:shadow-[0_12px_28px_rgba(0,0,0,0.55)]">
       <View className="flex-row items-center">
         <Pressable
           accessibilityRole="button"
@@ -310,22 +277,22 @@ export function ClosurePromptCard({
           <View className="flex-row items-center">
             <View
               className={`size-11 items-center justify-center rounded-full ${
-                confirmed ? "bg-[#fdecec] dark:bg-[#2a1517]" : "bg-[#fff7e6] dark:bg-[#2a2213]"
+                confirmed ? "bg-brand-wash" : "bg-warning-wash"
               }`}
             >
               <Icon
                 name="block"
                 size={22}
                 colorClassName={
-                  confirmed ? "accent-[#b42318] dark:accent-[#ff9b93]" : "accent-[#9a5b00] dark:accent-[#f5c46b]"
+                  confirmed ? "accent-brand" : "accent-warning"
                 }
               />
             </View>
             <View className="ml-2.5 min-w-0 flex-1">
-              <Text className="text-[17px] font-extrabold leading-5 tracking-tight text-[#111111] dark:text-[#f2f4f7]" numberOfLines={1}>
+              <Text className="text-[17px] font-extrabold leading-[22px] tracking-[-0.3px] text-ink" numberOfLines={1}>
                 Vía cerrada a {formatDistance(distanceM)}
               </Text>
-              <Text className="font-sans text-[12px] leading-4 text-[#8e8e93] dark:text-[#8b95a5]" numberOfLines={1}>
+              <Text className="font-sans text-[12px] leading-4 text-muted" numberOfLines={1}>
                 {categoryLabel(closure.category)} · {closure.description}
               </Text>
             </View>
@@ -337,16 +304,16 @@ export function ClosurePromptCard({
           disabled={busy != null || exiting}
           onPress={dismissOnce}
           hitSlop={8}
-          className="ml-1 size-7 items-center justify-center active:opacity-60"
+          className="ml-1 size-8 items-center justify-center rounded-full bg-fill active:opacity-60"
         >
-          <Icon name="close" size={16} colorClassName="accent-[#a1a1a6] dark:accent-[#6b7584]" />
+          <Icon name="close" size={16} colorClassName="accent-ink-2" />
         </Pressable>
       </View>
 
       {simulated || error ? (
         <Text
           className={`mt-1.5 font-sans text-[11px] leading-4 ${
-            error ? "text-[#b42318] dark:text-[#ff9b93]" : "text-[#a1a1a6] dark:text-[#6b7584]"
+            error ? "text-brand-ink" : "text-faint"
           }`}
           numberOfLines={1}
         >
@@ -363,14 +330,14 @@ export function ClosurePromptCard({
           onPress={() => {
             void vote("now_open");
           }}
-          className="h-11 flex-1 flex-row items-center justify-center rounded-full bg-[#f2f2f4] active:opacity-80 dark:bg-[#212a37]"
+          className="h-11 flex-1 flex-row items-center justify-center rounded-full bg-fill active:opacity-80"
         >
           {busy === "now_open" ? (
-            <ActivityIndicator size="small" colorClassName="accent-[#111111] dark:accent-[#f2f4f7]" />
+            <ActivityIndicator size="small" colorClassName="accent-ink" />
           ) : (
             <>
-              <Icon name="check-circle-outline" size={18} colorClassName="accent-[#1f6b3a] dark:accent-[#6fce8f]" />
-              <Text className="ml-1.5 text-[13px] font-bold text-[#111111] dark:text-[#f2f4f7]">Ya está abierta</Text>
+              <Icon name="check-circle-outline" size={18} colorClassName="accent-success" />
+              <Text className="ml-1.5 text-[13px] font-bold text-ink">Ya está abierta</Text>
             </>
           )}
         </Pressable>
@@ -382,7 +349,7 @@ export function ClosurePromptCard({
           onPress={() => {
             void vote("still_closed");
           }}
-          className="ml-2 h-11 flex-1 flex-row items-center justify-center rounded-full bg-[#b42318] active:opacity-80 dark:bg-[#d92d20]"
+          className="ml-2 h-11 flex-1 flex-row items-center justify-center rounded-full bg-brand active:opacity-80"
         >
           {busy === "still_closed" ? (
             <ActivityIndicator size="small" colorClassName="accent-white" />
@@ -396,12 +363,12 @@ export function ClosurePromptCard({
       </View>
 
       <View
-        className="absolute bottom-1.5 left-4 right-4 h-0.75 overflow-hidden rounded-full bg-[#111111]/5 dark:bg-white/10"
+        className="absolute bottom-1.5 left-4 right-4 h-0.75 overflow-hidden rounded-full bg-fill"
         accessibilityRole="progressbar"
         accessibilityLabel="Tiempo para que este aviso se cierre solo"
       >
         <Animated.View
-          className={`h-full rounded-full ${confirmed ? "bg-[#b42318] dark:bg-[#ff9b93]" : "bg-[#d97706] dark:bg-[#f5c46b]"}`}
+          className={`h-full rounded-full ${confirmed ? "bg-brand" : "bg-warning"}`}
           style={progressStyle}
         />
       </View>

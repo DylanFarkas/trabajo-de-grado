@@ -1,13 +1,15 @@
-import { Keyboard, Pressable, Text, View } from "react-native";
+import { Keyboard, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { Icon } from "@/components/Icon";
+import { PressableScale } from "@/components/ui/PressableScale";
+import { hapticSelect } from "@/haptics";
 import { useMapPanel } from "@/map-panel";
 
 export type HomeTab = "map" | "tours" | "reports" | "assistant" | "profile";
 
 const TAB_CONTENT_HEIGHT = 56;
-const TAB_TOP_PADDING = 8;
+const TAB_TOP_PADDING = 6;
 
 const TABS: {
   id: HomeTab;
@@ -32,6 +34,7 @@ export function HomeTabs() {
 
   const onChange = (next: HomeTab) => {
     Keyboard.dismiss();
+    if (next !== tab) hapticSelect();
 
     if (next === "profile") {
       setProfileOpen(!profileOpen);
@@ -53,7 +56,7 @@ export function HomeTabs() {
 
   return (
     <View
-      className="flex-row items-end border-t border-[#ebebef] bg-white dark:border-[#1a212c] dark:bg-[#0d1219]"
+      className="flex-row items-end border-t border-hairline bg-surface px-1"
       style={{
         height: homeTabBarHeight(insets.bottom),
         paddingTop: TAB_TOP_PADDING,
@@ -64,33 +67,25 @@ export function HomeTabs() {
       {TABS.map((item) => {
         const active = tab === item.id;
         return (
-          <Pressable
+          <PressableScale
             key={item.id}
             accessibilityRole="tab"
             accessibilityState={{ selected: active }}
             accessibilityLabel={item.label}
             onPress={() => onChange(item.id)}
-            className="h-14 flex-1 items-center justify-center active:opacity-80"
+            scaleTo={0.92}
+            className="h-14 flex-1 items-center justify-center"
           >
-            <View className="h-7 w-14 items-center justify-center rounded-xl">
-              <Icon
-                name={item.icon}
-                size={22}
-                colorClassName={
-                  active
-                    ? "accent-[#111111] dark:accent-[#f2f4f7]"
-                    : "accent-[#969696] dark:accent-[#6b7584]"
-                }
-              />
+            <View className={`h-8 w-14 items-center justify-center rounded-full`}>
+              <Icon name={item.icon} size={22} colorClassName={active ? "accent-ink" : "accent-faint"} />
             </View>
             <Text
-              className={`mt-0.5 text-[10px] font-medium ${
-                active ? "text-[#111111] dark:text-[#f2f4f7]" : "text-[#969696] dark:text-[#6b7584]"
-              }`}
+              className={`mt-0.5 text-[11px] ${active ? "font-bold text-ink" : "font-medium text-muted"}`}
+              numberOfLines={1}
             >
               {item.label}
             </Text>
-          </Pressable>
+          </PressableScale>
         );
       })}
     </View>

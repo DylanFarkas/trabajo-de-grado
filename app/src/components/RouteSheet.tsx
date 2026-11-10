@@ -1,8 +1,14 @@
-import { useEffect, useState } from "react";
-import { ActivityIndicator, Pressable, Text, View } from "react-native";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { ActivityIndicator, Text, View } from "react-native";
 
 import { Icon } from "@/components/Icon";
 import { SnapSheet } from "@/components/SnapSheet";
+import { Button, IconButton, type IconName } from "@/components/ui/Button";
+import { Notice, SegmentedControl, StopTimeline, type SegmentOption } from "@/components/ui/parts";
+import { PressableScale } from "@/components/ui/PressableScale";
+import { SheetHeader } from "@/components/ui/SheetHeader";
+import { T } from "@/components/ui/type";
+import { hapticSuccess, hapticWarning } from "@/haptics";
 import type { WalkCost } from "@/routing/graph";
 import type { StreetProfile } from "@/routing/openRouteService";
 
@@ -27,6 +33,8 @@ type RouteSheetProps = {
   routing?: boolean;
   locating?: boolean;
   onUseMyLocation?: () => void;
+  /** Lleva el foco al buscador de arriba. */
+  onSearchPlace?: () => void;
   streetProfile?: StreetProfile;
   onStreetProfileChange?: (profile: StreetProfile) => void;
   nightChoiceOpen?: boolean;
@@ -47,182 +55,219 @@ export type RouteClosureNotice = {
   onAction?: () => void;
 };
 
-const NOTICE_TONE: Record<RouteClosureNotice["tone"], { box: string; text: string; icon: string }> = {
-  info: {
-    box: "bg-[#eef2ff] dark:bg-[#1b2433]",
-    text: "text-[#1d4ed8] dark:text-[#93c5fd]",
-    icon: "accent-[#1d4ed8] dark:accent-[#93c5fd]",
-  },
-  warning: {
-    box: "bg-[#fff7e6] dark:bg-[#2a2213]",
-    text: "text-[#9a5b00] dark:text-[#f5c46b]",
-    icon: "accent-[#9a5b00] dark:accent-[#f5c46b]",
-  },
-  danger: {
-    box: "bg-[#fff5f5] dark:bg-[#2a1517]",
-    text: "text-[#b42318] dark:text-[#ff9b93]",
-    icon: "accent-[#b42318] dark:accent-[#ff9b93]",
-  },
-};
+const NOTICE_TONE = { info: "neutral", warning: "warning", danger: "danger" } as const;
 
-function ClosureNotice({ notice }: { notice: RouteClosureNotice }) {
-  const tone = NOTICE_TONE[notice.tone];
+const MODES: SegmentOption<StreetProfile>[] = [
+  { id: "foot-walking", label: "A pie", icon: "directions-walk" },
+  { id: "cycling-regular", label: "Bici", icon: "directions-bike", accessibilityLabel: "En bici" },
+  { id: "driving-car", label: "Carro", icon: "directions-car", accessibilityLabel: "En carro" },
+  { id: "driving-motorcycle", label: "Moto", icon: "two-wheeler", accessibilityLabel: "En moto" },
+];
+
+const NIGHT_OPTIONS: { id: WalkCost; title: string; detail: string; icon: "directions-walk" | "lightbulb" }[] = [
+  {
+    id: "short",
+    title: "La más corta",
+    detail: "Menos metros, aunque pase por tramos oscuros",
+    icon: "directions-walk",
+  },
+  {
+    id: "lit",
+    title: "La más iluminada",
+    detail: "Evita lo que no está bajo un poste, aunque sea más larga",
+    icon: "lightbulb",
+  },
+];
+
+function SlotMarker({ slot }: { slot: RouteSlot }) {
+  return slot === "origin" ? (
+    <View className="size-3 rounded-full border-[2.5px] border-ink" />
+  ) : (
+    <View className="size-3 rounded-full bg-brand" />
+  );
+}
+
+/** Línea de contexto bajo la pregunta: el otro extremo de la ruta. */
+function ContextLine({ slot, text }: { slot: RouteSlot; text: string }) {
   return (
-    <View className={`mt-3 rounded-2xl px-3 py-3 ${tone.box}`}>
-      <View className="flex-row items-start">
-        <Icon name="block" size={18} colorClassName={tone.icon} />
-        <Text className={`ml-2 flex-1 text-[13px] font-semibold leading-5 ${tone.text}`}>{notice.text}</Text>
-      </View>
-      {notice.actionLabel && notice.onAction ? (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={notice.actionLabel}
-          onPress={notice.onAction}
-          className="ml-6.5 mt-2 self-start rounded-full bg-white/70 px-3 py-1.5 active:opacity-70 dark:bg-black/20"
-        >
-          <Text className={`text-[13px] font-bold ${tone.text}`}>{notice.actionLabel}</Text>
-        </Pressable>
-      ) : null}
+    <View className="flex-row items-center">
+      <SlotMarker slot={slot} />
+      <Text className={`${T.sub} ml-2 min-w-0 flex-1 text-muted`} numberOfLines={1}>
+        {text}
+      </Text>
     </View>
   );
 }
 
-function ModeToggle({
-  value,
-  onChange,
-  disabled = false,
+function ChoiceRow({
+  icon,
+  title,
+  detail,
+  onPress,
+  loading = false,
+  highlight = false,
+  divider = false,
+  accessibilityLabel,
 }: {
-  value: StreetProfile;
-  onChange?: (profile: StreetProfile) => void;
-  disabled?: boolean;
+  icon: IconName;
+  title: string;
+  detail: string;
+  onPress: () => void;
+  loading?: boolean;
+  highlight?: boolean;
+  divider?: boolean;
+  accessibilityLabel?: string;
 }) {
-  const rows: {
-    id: StreetProfile;
-    label: string;
-    icon: "directions-walk" | "directions-car" | "directions-bike" | "two-wheeler";
-  }[][] = [
-    [
-      { id: "foot-walking", label: "A pie", icon: "directions-walk" },
-      { id: "cycling-regular", label: "En bici", icon: "directions-bike" },
-    ],
-    [
-      { id: "driving-car", label: "En carro", icon: "directions-car" },
-      { id: "driving-motorcycle", label: "En moto", icon: "two-wheeler" },
-    ],
-  ];
   return (
-    <View
-      className={`mb-4 rounded-2xl bg-[#f2f2f4] p-1 dark:bg-[#1a212c] ${disabled ? "opacity-50" : ""}`}
-      accessibilityRole="tablist"
+    <PressableScale
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel ?? title}
+      accessibilityHint={detail}
+      accessibilityState={{ busy: loading }}
+      disabled={loading}
+      haptic="tap"
+      scaleTo={0.98}
+      onPress={onPress}
+      className="flex-row items-center pl-3.5"
     >
-      {rows.map((row, rowIndex) => (
-        <View key={rowIndex} className={`flex-row ${rowIndex > 0 ? "mt-1" : ""}`}>
-          {row.map((option) => {
-            const on = value === option.id;
-            return (
-              <Pressable
-                key={option.id}
-                accessibilityRole="tab"
-                accessibilityState={{ selected: on }}
-                accessibilityLabel={option.label}
-                disabled={disabled}
-                onPress={() => onChange?.(option.id)}
-                className={`h-11 flex-1 flex-row items-center justify-center rounded-xl active:opacity-80 ${
-                  on ? "bg-white shadow-sm dark:bg-[#2a3342]" : ""
-                }`}
-              >
-                <Icon
-                  name={option.icon}
-                  size={18}
-                  colorClassName={
-                    on
-                      ? "accent-[#111111] dark:accent-[#f2f4f7]"
-                      : "accent-[#8e8e93] dark:accent-[#7b8594]"
-                  }
-                />
-                <Text
-                  className={`ml-2 text-sm font-bold ${
-                    on
-                      ? "text-[#111111] dark:text-[#f2f4f7]"
-                      : "text-[#8e8e93] dark:text-[#7b8594]"
-                  }`}
-                >
-                  {option.label}
-                </Text>
-              </Pressable>
-            );
-          })}
+      <View
+        className={`size-10 items-center justify-center rounded-full ${highlight ? "bg-route" : "bg-surface"}`}
+      >
+        <Icon name={icon} size={20} colorClassName={highlight ? "accent-on-brand" : "accent-ink"} />
+      </View>
+      <View
+        className={`ml-3 min-w-0 flex-1 flex-row items-center py-3.5 pr-3.5 ${
+          divider ? "border-t border-hairline" : ""
+        }`}
+      >
+        <View className="min-w-0 flex-1">
+          <Text className={`${T.bodyStrong} text-ink`} numberOfLines={1}>
+            {title}
+          </Text>
+          <Text className={`${T.sub} mt-0.5 text-muted`} numberOfLines={1}>
+            {detail}
+          </Text>
         </View>
-      ))}
-    </View>
+        {loading ? (
+          <ActivityIndicator size="small" colorClassName="accent-muted" />
+        ) : (
+          <Icon name="chevron-right" size={20} colorClassName="accent-faint" />
+        )}
+      </View>
+    </PressableScale>
   );
 }
 
 function EndpointRow({
   slot,
   value,
-  active,
+  divider,
+  disabled,
   onPress,
-  onClear,
 }: {
   slot: RouteSlot;
   value: string | null;
-  active: boolean;
+  divider?: boolean;
+  disabled?: boolean;
   onPress: () => void;
-  onClear: () => void;
 }) {
-  const isOrigin = slot === "origin";
-  const placeholder = isOrigin ? "¿Desde dónde sales?" : "¿A dónde vas?";
-  const label = isOrigin ? "Salida" : "Llegada";
+  const label = slot === "origin" ? "Desde" : "Hasta";
   return (
-    <View
-      className={`min-h-14 flex-row items-center rounded-2xl px-3 ${
-        active
-          ? "bg-white shadow-[0_0_0_2px_#111111] dark:bg-[#10151d] dark:shadow-[0_0_0_2px_#f2f4f7]"
-          : ""
-      }`}
+    <PressableScale
+      accessibilityRole="button"
+      accessibilityLabel={`${slot === "origin" ? "Salida" : "Llegada"}: ${value ?? "sin elegir"}`}
+      accessibilityHint="Toca para cambiarla"
+      disabled={disabled}
+      scaleTo={0.98}
+      onPress={onPress}
+      className="h-12 flex-row items-center"
     >
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={`${label}. ${value ?? "Sin elegir"}`}
-        accessibilityState={{ selected: active }}
-        onPress={onPress}
-        className="min-h-14 min-w-0 flex-1 flex-row items-center active:opacity-70"
+      <View className="w-10 items-center">
+        <SlotMarker slot={slot} />
+      </View>
+      <View
+        className={`h-full min-w-0 flex-1 flex-row items-center pr-2 ${divider ? "border-t border-hairline" : ""}`}
       >
-        <View
-          className={`mr-3 size-3 rounded-full ${
-            isOrigin
-              ? "border-[3px] border-[#111111] dark:border-[#f2f4f7]"
-              : "bg-[#1d4ed8] dark:bg-[#60a5fa]"
-          }`}
-        />
-        <View className="min-w-0 flex-1">
-          <Text className="text-[11px] font-semibold uppercase tracking-wide text-[#8e8e93] dark:text-[#8b95a5]">
-            {label}
+        <Text className={`${T.sub} w-13 text-muted`}>{label}</Text>
+        <Text className={`${T.bodyStrong} min-w-0 flex-1 text-ink`} numberOfLines={1}>
+          {value ?? "Sin elegir"}
+        </Text>
+      </View>
+    </PressableScale>
+  );
+}
+
+function RouteSummary({
+  routing,
+  distanceLabel,
+  durationLabel,
+  routeMeta,
+  streetSourceLabel,
+}: {
+  routing: boolean;
+  distanceLabel: string | null;
+  durationLabel: string | null;
+  routeMeta: string | null;
+  streetSourceLabel: string | null;
+}) {
+  if (routing) {
+    return (
+      <View className="flex-row items-center">
+        <ActivityIndicator size="small" colorClassName="accent-muted" />
+        <Text className={`${T.sub} ml-2 text-muted`}>Calculando la mejor ruta…</Text>
+      </View>
+    );
+  }
+  if (!distanceLabel) return null;
+  const headline = durationLabel ?? distanceLabel;
+  const { legs, notes } = parseRouteMeta(routeMeta);
+  const showLegs = legs.length > 1 || legs.some((leg) => leg.place);
+  const inline = [
+    durationLabel ? distanceLabel : null,
+    ...(showLegs ? [] : legs.map((leg) => leg.mode)),
+    ...notes,
+  ].filter(Boolean);
+  return (
+    <View accessible accessibilityLabel={[distanceLabel, durationLabel, routeMeta].filter(Boolean).join(", ")}>
+      <View className="flex-row items-baseline">
+        <Text className="text-[26px] font-extrabold leading-8 tracking-[-0.6px] text-ink">{headline}</Text>
+        {inline.length ? (
+          <Text className={`${T.body} ml-2 min-w-0 flex-1 text-muted`} numberOfLines={1}>
+            {inline.join(" · ")}
           </Text>
-          <Text
-            className={`text-[15px] font-semibold ${
-              value ? "text-[#111111] dark:text-[#f2f4f7]" : "text-[#aeaeb2] dark:text-[#5f6978]"
-            }`}
-            numberOfLines={1}
-          >
-            {value ?? placeholder}
-          </Text>
-        </View>
-      </Pressable>
-      {value ? (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={`Quitar ${label.toLowerCase()}`}
-          hitSlop={8}
-          onPress={onClear}
-          className="ml-2 size-7 items-center justify-center rounded-full bg-[#ececef] active:opacity-80 dark:bg-[#232c3a]"
-        >
-          <Icon name="close" size={14} colorClassName="accent-[#6b6b70] dark:accent-[#aab4c3]" />
-        </Pressable>
+        ) : null}
+      </View>
+      {showLegs ? (
+        <Text className={`${T.sub} mt-1 text-muted`} numberOfLines={2}>
+          {legSentence(legs.map((leg) => leg.text))}
+        </Text>
+      ) : null}
+      {streetSourceLabel ? (
+        <Text className={`${T.caption} mt-1 text-faint`}>{streetSourceLabel}</Text>
       ) : null}
     </View>
   );
+}
+
+/** Separa "a pie hasta P7 · en carro hasta P6 · luego a pie" en tramos; lo que no es un tramo queda como nota. */
+function parseRouteMeta(meta: string | null) {
+  const legs: { mode: string; place: string | null; text: string }[] = [];
+  const notes: string[] = [];
+  for (const raw of meta?.split(" · ") ?? []) {
+    const part = raw.trim();
+    const match = /^(?:luego )?(a pie|en carro|en bici|en moto)(?: hasta (.+))?$/.exec(part);
+    if (match) {
+      legs.push({ mode: match[1], place: match[2] ?? null, text: part.replace(/^luego /, "") });
+    } else if (part) notes.push(part);
+  }
+  return { legs, notes };
+}
+
+/** "A pie hasta P7, en carro hasta P6 y luego a pie". */
+function legSentence(parts: string[]) {
+  const sentence =
+    parts.length <= 1 ? (parts[0] ?? "") : `${parts.slice(0, -1).join(", ")} y luego ${parts[parts.length - 1]}`;
+  return sentence.charAt(0).toUpperCase() + sentence.slice(1);
 }
 
 export function RouteSheet({
@@ -233,7 +278,6 @@ export function RouteSheet({
   onPickSlot,
   originName,
   destinationName,
-  onClearSlot,
   onSwap,
   onClose,
   distanceLabel,
@@ -244,6 +288,7 @@ export function RouteSheet({
   routing = false,
   locating = false,
   onUseMyLocation,
+  onSearchPlace,
   streetProfile = "foot-walking",
   onStreetProfileChange,
   nightChoiceOpen = false,
@@ -258,30 +303,55 @@ export function RouteSheet({
   const [expanded, setExpanded] = useState(true);
   const hasPreset = Boolean(presetStops && presetStops.length > 0);
 
-  useEffect(() => {
+  const stepKey = [searchSlot, presetName, pendingPresetName, error, nightChoiceOpen].join("|");
+  const [lastStepKey, setLastStepKey] = useState(stepKey);
+  if (stepKey !== lastStepKey) {
+    setLastStepKey(stepKey);
     setExpanded(true);
-  }, [searchSlot, presetName, pendingPresetName, error, nightChoiceOpen]);
+  }
 
-  const title =
-    presetName ??
-    pendingPresetName ??
-    (nightChoiceOpen ? "¿Cómo quieres ir?" : destinationName ? `Ir a ${destinationName}` : "Tu ruta");
+  const routeKey = distanceLabel ? `${distanceLabel}|${durationLabel ?? ""}|${routeMeta ?? ""}` : null;
+  const lastRouteKey = useRef<string | null>(null);
+  useEffect(() => {
+    if (routing) return;
+    if (routeKey && routeKey !== lastRouteKey.current) hapticSuccess();
+    lastRouteKey.current = routeKey;
+  }, [routeKey, routing]);
 
-  const summary = nightChoiceOpen
-    ? "De noche puedes elegir"
-    : routing
-      ? "Calculando la mejor ruta…"
-      : distanceLabel
-        ? [distanceLabel, durationLabel, routeMeta].filter(Boolean).join(" · ")
-        : pendingPresetName
-          ? "Elige desde dónde sales para empezar"
-          : searchSlot === "origin"
-            ? "Elige desde dónde sales"
-            : searchSlot === "destination"
-              ? "Elige a dónde vas"
-              : "Origen y destino";
+  useEffect(() => {
+    if (error) hapticWarning();
+  }, [error]);
 
-  const canSwap = Boolean(originName || destinationName) && !hasPreset;
+  /** Paso en el que está el usuario: elegir un extremo o ver la ruta ya armada. */
+  const picking: RouteSlot | null = hasPreset || nightChoiceOpen ? null : searchSlot;
+  const pickingValue = picking === "origin" ? originName : picking === "destination" ? destinationName : null;
+
+  let eyebrow: string | undefined;
+  let title: string;
+  let subtitle: ReactNode;
+  if (hasPreset) {
+    eyebrow = "Recorrido";
+    title = presetName ?? "Recorrido";
+  } else if (nightChoiceOpen) {
+    title = "¿Cómo quieres ir?";
+    subtitle = "De noche puedes elegir entre la ruta más corta o la más iluminada";
+  } else if (picking === "origin") {
+    eyebrow = pendingPresetName ? "Recorrido" : undefined;
+    title = pendingPresetName ?? "¿Desde dónde sales?";
+    subtitle = pendingPresetName ? (
+      "Elige desde dónde sales para empezar"
+    ) : destinationName ? (
+      <ContextLine slot="destination" text={`Hacia ${destinationName}`} />
+    ) : undefined;
+  } else if (picking === "destination") {
+    title = "¿A dónde vas?";
+    subtitle = originName ? <ContextLine slot="origin" text={`Desde ${originName}`} /> : undefined;
+  } else {
+    eyebrow = "Ruta a";
+    title = destinationName ?? "Tu ruta";
+  }
+  if (picking && !expanded) subtitle = "Toca un lugar en el mapa o búscalo arriba";
+  const showSummary = !picking && !nightChoiceOpen;
 
   return (
     <SnapSheet
@@ -293,227 +363,147 @@ export function RouteSheet({
       expanded={expanded}
       onExpandedChange={setExpanded}
       header={({ toggle }) => (
-        <View className="flex-row items-center">
-          <Pressable
-            accessible={false}
-            onPress={toggle}
-            className="mr-2 min-w-0 flex-1 active:opacity-70"
-          >
-            <Text className="text-lg font-bold tracking-tight text-[#111111] dark:text-[#f2f4f7]" numberOfLines={1}>
-              {title}
-            </Text>
-            <View className="mt-0.5">
-              <View className="flex-row items-center">
-                {routing ? (
-                  <ActivityIndicator size="small" colorClassName="accent-[#8e8e93] dark:accent-[#8b95a5]" />
-                ) : null}
-                <Text
-                  className={`min-w-0 flex-1 text-[13px] ${
-                    distanceLabel
-                      ? "font-semibold text-[#1d4ed8] dark:text-[#7cb2ff]"
-                      : "text-[#8e8e93] dark:text-[#8b95a5]"
-                  } ${
-                    routing ? "ml-2" : ""
-                  }`}
-                  numberOfLines={2}
-                >
-                  {summary}
-                </Text>
-              </View>
-              {streetSourceLabel ? (
-                <View className="mb-2 mt-1.5 self-start rounded-full bg-[#eef2ff] px-2.5 py-1 dark:bg-[#1b2433]">
-                  <Text className="text-[11px] font-bold uppercase tracking-wide text-[#1d4ed8] dark:text-[#93c5fd]">
-                    {streetSourceLabel}
-                  </Text>
-                </View>
-              ) : (
-                <View className="mb-2" />
-              )}
-            </View>
-          </Pressable>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={expanded ? "Minimizar ruta" : "Mostrar ruta"}
-            onPress={toggle}
-            hitSlop={6}
-            className="mr-2 size-8 items-center justify-center rounded-full bg-[#f2f2f4] active:opacity-80 dark:bg-[#1f2632]"
-          >
-            <Icon
-              name={expanded ? "expand-more" : "expand-less"}
-              size={20}
-              colorClassName="accent-[#3a3a3c] dark:accent-[#c5ccd6]"
-            />
-          </Pressable>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Terminar ruta"
-            onPress={onClose}
-            hitSlop={6}
-            className="size-8 items-center justify-center rounded-full bg-[#f2f2f4] active:opacity-80 dark:bg-[#1f2632]"
-          >
-            <Icon name="close" size={18} colorClassName="accent-[#3a3a3c] dark:accent-[#c5ccd6]" />
-          </Pressable>
-        </View>
+        <SheetHeader
+          size="context"
+          eyebrow={eyebrow}
+          title={title}
+          subtitle={
+            showSummary ? (
+              <RouteSummary
+                routing={routing}
+                distanceLabel={distanceLabel}
+                durationLabel={durationLabel}
+                routeMeta={routeMeta}
+                streetSourceLabel={streetSourceLabel}
+              />
+            ) : (
+              subtitle
+            )
+          }
+          expanded={expanded}
+          onToggle={toggle}
+          toggleLabel="ruta"
+          onClose={onClose}
+          closeLabel="Terminar ruta"
+        />
       )}
     >
       {hasPreset ? (
+        <StopTimeline
+          stops={presetStops!.map((stop) => ({
+            key: `${stop.letter}-${stop.name}`,
+            badge: stop.letter,
+            name: stop.name,
+          }))}
+        />
+      ) : nightChoiceOpen ? (
         <View>
-          {presetStops!.map((stop, index) => {
-            const last = index === presetStops!.length - 1;
-            return (
-              <View key={`${stop.letter}-${stop.name}`} className="flex-row">
-                <View className="mr-3 items-center">
-                  <View
-                    className={`size-7 items-center justify-center rounded-full ${
-                      last ? "bg-[#1d4ed8] dark:bg-[#3b82f6]" : "bg-[#111111] dark:bg-[#f2f4f7]"
-                    }`}
-                  >
-                    <Text
-                      className={`text-xs font-bold text-white ${last ? "" : "dark:text-[#0b0f16]"}`}
-                    >
-                      {stop.letter}
-                    </Text>
-                  </View>
-                  {!last ? <View className="w-0.5 flex-1 bg-[#e0e0e5] dark:bg-[#2c3441]" /> : null}
-                </View>
-                <Text
-                  className="min-w-0 flex-1 pb-4 pt-1 text-[15px] font-semibold text-[#111111] dark:text-[#f2f4f7]"
-                  numberOfLines={2}
-                >
-                  {stop.name}
-                </Text>
+          {NIGHT_OPTIONS.map((option) => (
+            <PressableScale
+              key={option.id}
+              accessibilityRole="button"
+              accessibilityLabel={option.title}
+              disabled={routing}
+              haptic="select"
+              onPress={() => onChooseWalkCost?.(option.id)}
+              className="mb-2 flex-row items-center rounded-[20px] border border-hairline bg-surface px-4 py-3.5"
+            >
+              <View className="mr-3 size-10 items-center justify-center rounded-full bg-ink">
+                <Icon name={option.icon} size={20} colorClassName="accent-on-ink" />
               </View>
-            );
-          })}
+              <View className="min-w-0 flex-1">
+                <Text className={`${T.bodyStrong} text-ink`}>{option.title}</Text>
+                <Text className={`${T.sub} mt-0.5 text-muted`}>{option.detail}</Text>
+              </View>
+              <Icon name="chevron-right" size={20} colorClassName="accent-faint" />
+            </PressableScale>
+          ))}
+        </View>
+      ) : picking ? (
+        <View>
+          <View className="overflow-hidden rounded-[20px] bg-grouped">
+            {picking === "origin" && onUseMyLocation ? (
+              <ChoiceRow
+                icon="my-location"
+                title="Mi ubicación"
+                detail={locating ? "Buscándote…" : "Sal desde donde estás ahora"}
+                accessibilityLabel="Usar mi ubicación como salida"
+                loading={locating}
+                highlight
+                onPress={onUseMyLocation}
+              />
+            ) : null}
+            {onSearchPlace ? (
+              <ChoiceRow
+                icon="search"
+                title="Buscar un lugar"
+                detail="Por nombre o código, como E19"
+                divider={picking === "origin" && Boolean(onUseMyLocation)}
+                onPress={onSearchPlace}
+              />
+            ) : null}
+            <ChoiceRow
+              icon="touch-app"
+              title="Elegir en el mapa"
+              detail="Toca un edificio del campus"
+              divider={Boolean(onSearchPlace) || (picking === "origin" && Boolean(onUseMyLocation))}
+              onPress={() => setExpanded(false)}
+            />
+          </View>
+          {pickingValue ? (
+            <Button
+              label="Cancelar"
+              variant="plain"
+              size="md"
+              accessibilityLabel={`Mantener ${picking === "origin" ? "la salida" : "la llegada"} actual`}
+              onPress={() => onPickSlot(picking)}
+              className="mt-2"
+            />
+          ) : null}
         </View>
       ) : (
         <View>
-          {pendingPresetName ? null : (
-            <ModeToggle value={streetProfile} onChange={onStreetProfileChange} disabled={routing} />
-          )}
-          {pendingPresetName ? null : (
-            <View className="flex-row items-center rounded-[20px] bg-[#f7f7f8] p-1 dark:bg-[#18202a]">
-              <View className="min-w-0 flex-1">
-                <EndpointRow
-                  slot="origin"
-                  value={originName}
-                  active={searchSlot === "origin"}
-                  onPress={() => onPickSlot("origin")}
-                  onClear={() => onClearSlot("origin")}
-                />
-                <EndpointRow
-                  slot="destination"
-                  value={destinationName}
-                  active={searchSlot === "destination"}
-                  onPress={() => onPickSlot("destination")}
-                  onClear={() => onClearSlot("destination")}
-                />
-              </View>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Intercambiar salida y llegada"
-                disabled={!canSwap}
-                onPress={onSwap}
-                className={`mx-2 size-9 items-center justify-center rounded-full bg-white active:opacity-80 dark:bg-[#232c3a] ${
-                  canSwap ? "" : "opacity-35"
-                }`}
-              >
-                <Icon name="swap-vert" size={20} colorClassName="accent-[#3a3a3c] dark:accent-[#c5ccd6]" />
-              </Pressable>
+          <SegmentedControl
+            options={MODES}
+            value={streetProfile}
+            onChange={onStreetProfileChange}
+            disabled={routing}
+            className="mb-3"
+          />
+          <View className="flex-row items-center rounded-[20px] bg-grouped py-1 pr-1.5">
+            <View className="min-w-0 flex-1">
+              <EndpointRow slot="origin" value={originName} onPress={() => onPickSlot("origin")} />
+              <EndpointRow
+                slot="destination"
+                value={destinationName}
+                divider
+                onPress={() => onPickSlot("destination")}
+              />
             </View>
-          )}
-
-          {nightChoiceOpen ? (
-            <View className="mt-3">
-              {(
-                [
-                  {
-                    id: "short" as const,
-                    title: "La más corta",
-                    detail: "Menos metros, aunque pase por tramos oscuros",
-                    icon: "directions-walk" as const,
-                  },
-                  {
-                    id: "lit" as const,
-                    title: "La más iluminada",
-                    detail: "Evita lo que no está bajo un poste, aunque sea más larga",
-                    icon: "lightbulb" as const,
-                  },
-                ] satisfies {
-                  id: WalkCost;
-                  title: string;
-                  detail: string;
-                  icon: "directions-walk" | "lightbulb";
-                }[]
-              ).map((option) => (
-                <Pressable
-                  key={option.id}
-                  accessibilityRole="button"
-                  accessibilityLabel={option.title}
-                  disabled={routing}
-                  onPress={() => onChooseWalkCost?.(option.id)}
-                  className="mb-2 flex-row items-center rounded-2xl bg-[#f7f7f8] px-4 py-3 active:opacity-80 dark:bg-[#18202a]"
-                >
-                  <View className="mr-3 size-10 items-center justify-center rounded-full bg-[#111111] dark:bg-[#f2f4f7]">
-                    <Icon
-                      name={option.icon}
-                      size={20}
-                      colorClassName="accent-white dark:accent-[#0b0f16]"
-                    />
-                  </View>
-                  <View className="min-w-0 flex-1">
-                    <Text className="text-[15px] font-semibold text-[#111111] dark:text-[#f2f4f7]">
-                      {option.title}
-                    </Text>
-                    <Text className="mt-0.5 text-[13px] leading-5 text-[#8e8e93] dark:text-[#8b95a5]">
-                      {option.detail}
-                    </Text>
-                  </View>
-                </Pressable>
-              ))}
-            </View>
-          ) : null}
-
-          {searchSlot === "origin" && onUseMyLocation ? (
-            <View className={pendingPresetName ? "" : "mt-3"}>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Usar mi ubicación como salida"
-                disabled={locating}
-                onPress={onUseMyLocation}
-                className="h-12 flex-row items-center justify-center rounded-2xl bg-[#111111] active:opacity-80 dark:bg-[#f2f4f7]"
-              >
-                {locating ? (
-                  <ActivityIndicator size="small" colorClassName="accent-white dark:accent-[#0b0f16]" />
-                ) : (
-                  <Icon name="my-location" size={18} colorClassName="accent-white dark:accent-[#0b0f16]" />
-                )}
-                <Text className="ml-2 text-[15px] font-bold text-white dark:text-[#0b0f16]">Usar mi ubicación</Text>
-              </Pressable>
-              <Text className="mt-2 text-center font-sans text-xs text-[#8e8e93] dark:text-[#8b95a5]">
-                O búscalo arriba, o toca un lugar en el mapa
-              </Text>
-            </View>
-          ) : null}
-
-          {searchSlot === "destination" ? (
-            <Text className="mt-3 text-center font-sans text-xs text-[#8e8e93] dark:text-[#8b95a5]">
-              Búscalo arriba o toca un lugar en el mapa
-            </Text>
-          ) : null}
+            <IconButton
+              icon="swap-vert"
+              variant="elevated"
+              accessibilityLabel="Intercambiar salida y llegada"
+              disabled={routing}
+              onPress={onSwap}
+              haptic="select"
+            />
+          </View>
         </View>
       )}
 
-      {error ? (
-        <View className="mt-3 flex-row items-start rounded-2xl bg-[#fff5f5] px-3 py-3 dark:bg-[#2a1517]">
-          <Icon name="info-outline" size={18} colorClassName="accent-[#b42318] dark:accent-[#ff9b93]" />
-          <Text className="ml-2 flex-1 text-[13px] font-semibold leading-5 text-[#b42318] dark:text-[#ff9b93]">
-            {error}
-          </Text>
-        </View>
-      ) : null}
+      {error ? <Notice tone="danger" text={error} className="mt-3" /> : null}
 
-      {closureNotice ? <ClosureNotice notice={closureNotice} /> : null}
+      {closureNotice ? (
+        <Notice
+          tone={NOTICE_TONE[closureNotice.tone]}
+          icon="block"
+          text={closureNotice.text}
+          actionLabel={closureNotice.actionLabel}
+          onAction={closureNotice.onAction}
+          className="mt-3"
+        />
+      ) : null}
     </SnapSheet>
   );
 }

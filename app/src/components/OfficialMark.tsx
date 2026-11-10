@@ -1,14 +1,18 @@
-import MaterialIcons from "@expo/vector-icons/MaterialIcons";
 import { Text, View } from "react-native";
 
-const STAR = "#EB1D00";
+import { Icon } from "@/components/Icon";
 
-/** Estrella llena si el lugar es oficial; solo el contorno si no lo es. */
+/**
+ * Estrella llena si el lugar es oficial; solo el contorno si no lo es.
+ * `compact` deja solo la estrella (listas densas).
+ */
 export function OfficialMark({
   official,
+  compact = false,
   className,
 }: {
   official: boolean | null;
+  compact?: boolean;
   className?: string;
 }) {
   if (official == null) return null;
@@ -17,10 +21,16 @@ export function OfficialMark({
       accessibilityLabel={official ? "Sitio oficial" : "Sitio no oficial"}
       className={`flex-row items-center ${className ?? ""}`}
     >
-      <MaterialIcons name={official ? "star" : "star-border"} size={14} color={STAR} />
-      <Text className="ml-1 font-sans text-[13px] text-[#6e6e73] dark:text-[#8b95a5]">
-        {official ? "Oficial" : "No oficial"}
-      </Text>
+      <Icon
+        name={official ? "star" : "star-border"}
+        size={compact ? 16 : 14}
+        colorClassName={official ? "accent-brand" : "accent-faint"}
+      />
+      {compact ? null : (
+        <Text className={`ml-1 text-[13px] ${official ? "font-semibold text-ink-2" : "font-sans text-muted"}`}>
+          {official ? "Oficial" : "No oficial"}
+        </Text>
+      )}
     </View>
   );
 }

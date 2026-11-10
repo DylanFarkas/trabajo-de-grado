@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Keyboard, Text, useWindowDimensions, View } from "react-native";
+import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } from "react";
+import { Keyboard, Text, TextInput, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import WebView, { type WebViewMessageEvent } from "react-native-webview";
 import { withUniwind } from "uniwind";
@@ -64,7 +64,7 @@ import {
 import { campusLampPosts } from "@/routing/lampLight";
 import { streetSourceLabel, type StreetProfile } from "@/routing/openRouteService";
 import type { BuildingProperties, GeoJsonFeatureCollection } from "@/types/campus";
-import { MapHeader } from "@/components/MapHeader";
+import { MAP_HEADER_HEIGHT, MapHeader } from "@/components/MapHeader";
 import { AssistantSheet } from "@/components/AssistantSheet";
 import { ExploreSheet } from "@/components/ExploreSheet";
 import { homeTabBarHeight } from "@/components/HomeTabs";
@@ -274,7 +274,8 @@ function buildMapHtml(initialTheme: MapTheme): string {
     .theme-veil { transition: opacity 0.45s ease; }
     .theme-veil.on { opacity: 1; transition-duration: 0.18s; }
 
-    .maplibregl-ctrl-attrib { font-size: 10px; }
+    .maplibregl-ctrl-attrib { font-size: 9px; opacity: 0.7; }
+    .maplibregl-ctrl-attrib.maplibregl-compact { background: rgba(255,255,255,0.7); }
     .route-marker {
       width: 30px; height: 30px; border-radius: 15px;
       border: 2.5px solid #fff; box-shadow: 0 6px 16px rgba(28,25,23,0.32);
@@ -282,7 +283,10 @@ function buildMapHtml(initialTheme: MapTheme): string {
       font: 800 12px system-ui, sans-serif; color: #fff;
     }
     .route-marker.origin, .route-marker.stop { background: #111111; }
-    .route-marker.dest, .route-marker.stop-last { background: #2563eb; }
+    .route-marker.dest, .route-marker.stop-last {
+      background: #EB1D00;
+      box-shadow: 0 0 0 5px rgba(235,29,0,0.18), 0 6px 16px rgba(28,25,23,0.32);
+    }
     .route-marker.parking { background: #0f766e; }
     .route-marker.parking.bike { background: #ea580c; }
     .route-marker.parking.moto { background: #475569; }
@@ -303,8 +307,19 @@ function buildMapHtml(initialTheme: MapTheme): string {
     .route-marker, .entrance-marker, .user-marker {
       transition: background-color 0.3s ease, border-color 0.3s ease, box-shadow 0.3s ease, color 0.3s ease;
     }
-    .maplibregl-ctrl-bottom-left { bottom: 220px; left: 12px; }
-    .maplibregl-ctrl-group { border-radius: 14px !important; overflow: hidden; box-shadow: 0 8px 18px rgba(17,17,17,0.12); }
+    .maplibregl-ctrl-bottom-left { bottom: 220px; left: 16px; }
+    .maplibregl-ctrl-bottom-left .maplibregl-ctrl { margin: 0 0 12px 0; }
+    .maplibregl-ctrl-group {
+      border-radius: 22px !important; overflow: hidden; background: #ffffff;
+      box-shadow: 0 6px 20px rgba(17,17,17,0.14) !important;
+    }
+    .maplibregl-ctrl-group button { width: 44px; height: 44px; }
+    .maplibregl-ctrl-group button + button { border-top: none; position: relative; }
+    .maplibregl-ctrl-group button + button::before {
+      content: ""; position: absolute; top: 0; left: 10px; right: 10px; height: 1px; background: #e8e8ed;
+    }
+    body[data-theme="night"] .maplibregl-ctrl-group button + button::before { background: #232c3a; }
+    .maplibregl-ctrl-group button:active { background: #efeff2; }
 
     body[data-theme="night"] .route-marker {
       border-color: #0b1220;
@@ -315,8 +330,8 @@ function buildMapHtml(initialTheme: MapTheme): string {
     body[data-theme="night"] .entrance-marker { background: #eef2f7; color: #0b1220; }
     body[data-theme="night"] .route-marker.dest,
     body[data-theme="night"] .route-marker.stop-last {
-      background: #3b82f6; color: #ffffff;
-      box-shadow: 0 0 0 1.5px rgba(147,197,253,0.55), 0 0 18px rgba(59,130,246,0.6), 0 8px 18px rgba(0,0,0,0.5);
+      background: #ff4a2e; color: #ffffff;
+      box-shadow: 0 0 0 1.5px rgba(255,138,120,0.55), 0 0 18px rgba(255,74,46,0.55), 0 8px 18px rgba(0,0,0,0.5);
     }
     body[data-theme="night"] .route-marker.parking {
       background: #2dd4bf; color: #042f2e;
@@ -345,9 +360,10 @@ function buildMapHtml(initialTheme: MapTheme): string {
       100% { transform: scale(3.2); opacity: 0; }
     }
     body[data-theme="night"] .maplibregl-ctrl-group {
-      background: #121821;
-      box-shadow: 0 8px 18px rgba(0,0,0,0.45), inset 0 0 0 1px rgba(255,255,255,0.06);
+      background: #161d27;
+      box-shadow: 0 8px 24px rgba(0,0,0,0.5), inset 0 0 0 1px rgba(255,255,255,0.06) !important;
     }
+    body[data-theme="night"] .maplibregl-ctrl-group button:active { background: #1f2632; }
     body[data-theme="night"] .maplibregl-ctrl-group button + button { border-top-color: #232c3a; }
     body[data-theme="night"] .maplibregl-ctrl-icon { filter: invert(0.92); }
     body[data-theme="night"] .maplibregl-ctrl-attrib { background: rgba(7,11,18,0.72); color: #8b95a5; }
@@ -399,7 +415,8 @@ function buildMapHtml(initialTheme: MapTheme): string {
       canvasContextAttributes: { antialias: true }
     });
 
-    map.addControl(new maplibregl.NavigationControl({ visualizePitch: false, showCompass: false }), 'bottom-left');
+    // Zoom +/- de MapLibre (desactivado: el pellizco basta).
+    // map.addControl(new maplibregl.NavigationControl({ visualizePitch: false, showCompass: false }), 'bottom-left');
 
     // Mantener presionado fija la ubicación de prueba sin disparar el clic normal.
     var suppressMapClickUntil = 0;
@@ -629,7 +646,6 @@ function buildMapHtml(initialTheme: MapTheme): string {
       }
       removeRouteLayers();
       var colors = palette();
-      var walkColor = theme === 'night' ? '#2dd4bf' : '#0f766e';
       var bikeColor = theme === 'night' ? '#fb923c' : '#ea580c';
       var lineColor = routeBike ? bikeColor : colors.routeLine;
       if (drive.features.length) {
@@ -668,14 +684,19 @@ function buildMapHtml(initialTheme: MapTheme): string {
           type: 'line',
           source: 'walk',
           layout: { 'line-cap': 'round', 'line-join': 'round' },
-          paint: { 'line-color': colors.routeCasing, 'line-width': 10, 'line-opacity': 0.95 }
+          paint: { 'line-color': colors.routeCasing, 'line-width': 9, 'line-opacity': 0.9 }
         });
         map.addLayer({
           id: 'walk-line',
           type: 'line',
           source: 'walk',
           layout: { 'line-cap': 'round', 'line-join': 'round' },
-          paint: { 'line-color': walkColor, 'line-width': 5, 'line-opacity': 0.98 }
+          paint: {
+            'line-color': colors.routeLine,
+            'line-width': 5,
+            'line-opacity': 0.98,
+            'line-dasharray': [0.1, 1.9]
+          }
         });
       }
     }
@@ -1572,7 +1593,7 @@ function buildMapHtml(initialTheme: MapTheme): string {
         id: 'closures-confirmed', type: 'line', source: 'closures',
         filter: ['==', ['get', 'status'], 'confirmed'],
         layout: lineLayout,
-        paint: { 'line-color': '#dc2626', 'line-width': 7.5, 'line-opacity': 0.95 }
+        paint: { 'line-color': '#EB1D00', 'line-width': 7.5, 'line-opacity': 0.95 }
       });
       map.addLayer({
         id: 'closures-confirmed-cut', type: 'line', source: 'closures',
@@ -1585,7 +1606,7 @@ function buildMapHtml(initialTheme: MapTheme): string {
         paint: { 'line-color': '#000000', 'line-width': 24, 'line-opacity': 0 }
       });
       ensureClosureMarkIcon('closure-provisional-mark', '#fbbf24', '#d97706');
-      ensureClosureMarkIcon('closure-confirmed-mark', '#f87171', '#b91c1c');
+      ensureClosureMarkIcon('closure-confirmed-mark', '#ff5a3c', '#c41800');
       var closureIconLayout = {
         'icon-size': ['interpolate', ['linear'], ['zoom'], 15.6, 0.65, 17, 0.82, 19, 1],
         'icon-allow-overlap': false,
@@ -1608,7 +1629,7 @@ function buildMapHtml(initialTheme: MapTheme): string {
       map.addLayer({
         id: 'closures-draft', type: 'line', source: 'closures-draft',
         layout: lineLayout,
-        paint: { 'line-color': '#2563eb', 'line-width': 8, 'line-opacity': 0.9 }
+        paint: { 'line-color': '#EB1D00', 'line-width': 8, 'line-opacity': 0.9 }
       });
     }
 
@@ -1676,42 +1697,33 @@ function buildMapHtml(initialTheme: MapTheme): string {
 
     map.on('click', function (e) {
       if (Date.now() < suppressMapClickUntil) return;
+      // Los íconos de baño/bici/moto van encima del edificio: priorízalos y dales más área de toque.
+      var iconPad = 22;
+      var iconBbox = [[e.point.x - iconPad, e.point.y - iconPad], [e.point.x + iconPad, e.point.y + iconPad]];
       var pad = 12;
       var bbox = [[e.point.x - pad, e.point.y - pad], [e.point.x + pad, e.point.y + pad]];
+      function firstSpaceId(layerId) {
+        if (!map.getLayer(layerId)) return null;
+        var hits = map.queryRenderedFeatures(iconBbox, { layers: [layerId] });
+        return hits.length ? ((hits[0].properties || {}).id || null) : null;
+      }
+      var iconSpaceId =
+        firstSpaceId('banos-icon') ||
+        firstSpaceId('bicis-icon') ||
+        firstSpaceId('motos-icon') ||
+        firstSpaceId('canchas-icon') ||
+        firstSpaceId('tenis-icon');
+      var space = null;
+      if (!iconSpaceId && map.getLayer('espacios-fill')) {
+        space = map.queryRenderedFeatures(bbox, { layers: ['espacios-fill'] })[0] || null;
+      }
+      var spaceId = iconSpaceId || (space && space.properties ? (space.properties.id || null) : null);
       var hitLayers = [];
       if (map.getLayer('buildings-hit')) hitLayers.push('buildings-hit');
       if (map.getLayer('buildings-3d')) hitLayers.push('buildings-3d');
-      var building = hitLayers.length
+      var building = !spaceId && hitLayers.length
         ? map.queryRenderedFeatures(bbox, { layers: hitLayers })[0]
         : null;
-      var bathroomEdificio = null;
-      var bathroomSpaceId = null;
-      if (map.getLayer('banos-icon')) {
-        var icons = map.queryRenderedFeatures(bbox, { layers: ['banos-icon'] });
-        for (var li = 0; li < icons.length; li++) {
-          var iconProps = icons[li].properties || {};
-          if (iconProps.edificio) {
-            bathroomEdificio = String(iconProps.edificio);
-            bathroomSpaceId = iconProps.id || null;
-            break;
-          }
-        }
-      }
-      var bikeSpaceId = null;
-      if (!bathroomEdificio && map.getLayer('bicis-icon')) {
-        var bikes = map.queryRenderedFeatures(bbox, { layers: ['bicis-icon'] });
-        if (bikes.length) bikeSpaceId = (bikes[0].properties || {}).id || null;
-      }
-      var motoSpaceId = null;
-      if (!bathroomEdificio && !bikeSpaceId && map.getLayer('motos-icon')) {
-        var motos = map.queryRenderedFeatures(bbox, { layers: ['motos-icon'] });
-        if (motos.length) motoSpaceId = (motos[0].properties || {}).id || null;
-      }
-      var space = null;
-      if (!bathroomEdificio && !bikeSpaceId && !motoSpaceId && !building && map.getLayer('espacios-fill')) {
-        space = map.queryRenderedFeatures(bbox, { layers: ['espacios-fill'] })[0] || null;
-      }
-      var iconSpaceId = bikeSpaceId || motoSpaceId;
       var closureId = null;
       var closureHitLayers = ['closures-confirmed-icon', 'closures-provisional-icon', 'closures-hit']
         .filter(function (id) { return map.getLayer(id); });
@@ -1724,11 +1736,8 @@ function buildMapHtml(initialTheme: MapTheme): string {
         longitude: e.lngLat.lng,
         latitude: e.lngLat.lat,
         closureId: closureId,
-        building: bathroomEdificio || iconSpaceId ? null : (building ? (building.properties || null) : null),
-        spaceId: bathroomEdificio
-          ? bathroomSpaceId
-          : (iconSpaceId || (space && space.properties ? (space.properties.id || null) : null)),
-        bathroomEdificio: bathroomEdificio
+        building: building ? (building.properties || null) : null,
+        spaceId: spaceId
       });
     });
 
@@ -1744,6 +1753,7 @@ export function CampusMap() {
   const insets = useSafeAreaInsets();
   const { height: windowHeight } = useWindowDimensions();
   const webRef = useRef<WebView>(null);
+  const searchInputRef = useRef<ComponentRef<typeof TextInput>>(null);
   const [status, setStatus] = useState("Cargando mapa…");
   const [origin, setOrigin] = useState<LatLng | null>(null);
   const [destination, setDestination] = useState<LatLng | null>(null);
@@ -3033,7 +3043,6 @@ export function CampusMap() {
           latitude?: number;
           building?: BuildingProperties | null;
           spaceId?: string | null;
-          bathroomEdificio?: string | null;
           closureId?: number | null;
         };
         if (data.type === "map-ready") {
@@ -3069,20 +3078,12 @@ export function CampusMap() {
               setDetailId(data.closureId);
               return;
             }
-            const bathroomCode =
-              typeof data.bathroomEdificio === "string" && data.bathroomEdificio
-                ? data.bathroomEdificio
-                : null;
-            const target = bathroomCode
-              ? (destinations.find((item) => item.kind === "building" && item.placeId === bathroomCode) ??
-                (data.spaceId
-                  ? (destinations.find((item) => item.spaceId === data.spaceId) ?? null)
-                  : null))
+            // Si el toque cae en un espacio (baño, bici…), ese gana aunque esté encima del edificio.
+            const target = data.spaceId
+              ? (destinations.find((item) => item.spaceId === data.spaceId) ?? null)
               : data.building
                 ? destinationFromBuilding(data.building, destinations, point, catalog)
-                : data.spaceId
-                  ? (destinations.find((item) => item.spaceId === data.spaceId) ?? null)
-                  : null;
+                : null;
             if (slot) {
               assignPoint(slot, point, target);
             } else if (target) {
@@ -3259,6 +3260,7 @@ export function CampusMap() {
           results={results}
           onSelectResult={chooseSearchResult}
           placeholder={searchPlaceholder}
+          inputRef={searchInputRef}
         />
       )}
 
@@ -3276,7 +3278,7 @@ export function CampusMap() {
 
       {reportMode ? null : (
         <MapControls
-          top={insets.top + 8}
+          top={insets.top + (showSearch ? 8 + MAP_HEADER_HEIGHT + 12 : 8)}
           view3d={view3d}
           onToggleView={toggleView}
           locating={locating}
@@ -3463,6 +3465,7 @@ export function CampusMap() {
           onUseMyLocation={() => {
             void locateMe();
           }}
+          onSearchPlace={() => searchInputRef.current?.focus()}
           pendingPresetName={pendingPreset?.name ?? null}
           distanceLabel={route ? formatDistance(route.distanceM) : null}
           durationLabel={
