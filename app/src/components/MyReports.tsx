@@ -45,12 +45,12 @@ function ReportCard({ item }: { item: MyReport }) {
   const status = effectiveStatus(item);
   const badge = BADGE[status];
   return (
-    <View className="mb-3 rounded-3xl border border-hairline bg-surface p-4">
+    <View className="mb-3 rounded-[20px] bg-grouped p-4">
       <View className="flex-row items-center">
         <View className="size-8 items-center justify-center rounded-xl bg-brand-wash">
           <Icon name="block" size={16} colorClassName="accent-brand" />
         </View>
-        <Text className="ml-2.5 min-w-0 flex-1 pr-2 text-[14px] font-bold text-ink" numberOfLines={1}>
+        <Text className="ml-2.5 min-w-0 flex-1 pr-2 text-[14px] font-semibold text-ink" numberOfLines={1}>
           {categoryLabel(item.category)} · {item.segmentCount === 1 ? "1 tramo" : `${item.segmentCount} tramos`}
         </Text>
         <Chip label={CLOSURE_STATUS_LABEL[status]} icon={badge.icon} tone={badge.tone} />

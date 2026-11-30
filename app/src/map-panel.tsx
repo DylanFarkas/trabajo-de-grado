@@ -1,3 +1,4 @@
+import { router } from "expo-router";
 import {
   createContext,
   useCallback,
@@ -20,58 +21,77 @@ export type PlaceDetailsTarget = {
   official: boolean | null;
 };
 
+/**
+ * Ficha abierta (o la última que se abrió). Vive fuera del contexto a propósito:
+ * guardarla en estado re-renderizaba todo el mapa justo antes de abrir la ficha
+ * y la animación arrancaba tarde. Tampoco se limpia al cerrar, para que la
+ * pantalla no quede en blanco durante la salida.
+ */
+let lastPlaceDetails: PlaceDetailsTarget | null = null;
+
+export function getPlaceDetails() {
+  return lastPlaceDetails;
+}
+
 type MapPanelContextValue = {
   panel: MapPanel;
   setPanel: (panel: MapPanel) => void;
-  selectMapTab: (panel: MapPanel) => void;
-  registerSelectMapTab: (handler: (panel: MapPanel) => void) => () => void;
-  profileOpen: boolean;
-  setProfileOpen: (open: boolean) => void;
-  placeDetails: PlaceDetailsTarget | null;
   openPlaceDetails: (target: PlaceDetailsTarget) => void;
-  closePlaceDetails: () => void;
+  openProfile: () => void;
+  /** Arma en el mapa la ruta hacia ese lugar (la ficha se cierra antes). */
+  routeToPlace: (code: string) => void;
+  registerRouteToPlace: (handler: (code: string) => void) => () => void;
 };
 
 const MapPanelContext = createContext<MapPanelContextValue | null>(null);
 
+/** Evita apilar la misma pantalla dos veces por un doble toque. */
+const PUSH_COOLDOWN_MS = 700;
+
 export function MapPanelProvider({ children }: { children: ReactNode }) {
   const [panel, setPanel] = useState<MapPanel>("map");
-  const [profileOpen, setProfileOpen] = useState(false);
-  const [placeDetails, setPlaceDetails] = useState<PlaceDetailsTarget | null>(null);
-  const handlerRef = useRef<(next: MapPanel) => void>((next) => setPanel(next));
+  const lastPush = useRef(0);
+  const routeHandler = useRef<(code: string) => void>(() => {});
 
-  const registerSelectMapTab = useCallback((handler: (panel: MapPanel) => void) => {
-    handlerRef.current = handler;
+  const canPush = () => {
+    const now = Date.now();
+    if (now - lastPush.current < PUSH_COOLDOWN_MS) return false;
+    lastPush.current = now;
+    return true;
+  };
+
+  const openPlaceDetails = useCallback((target: PlaceDetailsTarget) => {
+    if (!canPush()) return;
+    lastPlaceDetails = target;
+    router.push({ pathname: "/place/[code]", params: { code: target.code } });
+  }, []);
+
+  const openProfile = useCallback(() => {
+    if (!canPush()) return;
+    router.push("/profile");
+  }, []);
+
+  const registerRouteToPlace = useCallback((handler: (code: string) => void) => {
+    routeHandler.current = handler;
     return () => {
-      handlerRef.current = (next) => setPanel(next);
+      routeHandler.current = () => {};
     };
   }, []);
 
-  const selectMapTab = useCallback((next: MapPanel) => {
-    handlerRef.current(next);
-  }, []);
-
-  const openPlaceDetails = useCallback((target: PlaceDetailsTarget) => {
-    setPlaceDetails(target);
-  }, []);
-
-  const closePlaceDetails = useCallback(() => {
-    setPlaceDetails(null);
+  const routeToPlace = useCallback((code: string) => {
+    routeHandler.current(code);
   }, []);
 
   const value = useMemo(
     () => ({
       panel,
       setPanel,
-      selectMapTab,
-      registerSelectMapTab,
-      profileOpen,
-      setProfileOpen,
-      placeDetails,
       openPlaceDetails,
-      closePlaceDetails,
+      openProfile,
+      routeToPlace,
+      registerRouteToPlace,
     }),
-    [panel, selectMapTab, registerSelectMapTab, profileOpen, placeDetails, openPlaceDetails, closePlaceDetails],
+    [panel, openPlaceDetails, openProfile, routeToPlace, registerRouteToPlace],
   );
 
   return <MapPanelContext.Provider value={value}>{children}</MapPanelContext.Provider>;

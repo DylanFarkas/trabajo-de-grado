@@ -1,15 +1,19 @@
-import type { ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Pressable, Text, View } from "react-native";
+import Animated, { useAnimatedStyle, useSharedValue, withSpring, ZoomIn } from "react-native-reanimated";
 
 import { Icon } from "@/components/Icon";
 import { IconButton, type IconName } from "@/components/ui/Button";
 import { PressableScale } from "@/components/ui/PressableScale";
-import { T } from "@/components/ui/type";
+import { CONTINUOUS } from "@/components/ui/Surface";
+import { NUMERIC, T } from "@/components/ui/type";
 
 export function CountPill({ count }: { count: number }) {
   return (
     <View className="ml-2 h-5.5 min-w-5.5 items-center justify-center rounded-full bg-fill px-1.5">
-      <Text className="text-[12px] font-bold text-ink-2">{count}</Text>
+      <Text className="text-[12px] font-semibold text-ink-2" style={NUMERIC}>
+        {count}
+      </Text>
     </View>
   );
 }
@@ -27,7 +31,9 @@ export function SectionHeader({
 }) {
   return (
     <View className={`flex-row items-center ${className}`}>
-      <Text className={`${T.headline} text-ink`}>{title}</Text>
+      <Text className={`${T.headline} text-ink`} accessibilityRole="header">
+        {title}
+      </Text>
       {count ? <CountPill count={count} /> : null}
       <View className="flex-1" />
       {action}
@@ -59,8 +65,12 @@ export function Chip({
   const t = CHIP_TONE[tone];
   return (
     <View className={`h-7 max-w-full flex-row items-center rounded-full px-2.5 ${t.box} ${className}`}>
-      {icon ? <Icon name={icon} size={14} colorClassName={t.icon} /> : null}
-      <Text className={`shrink text-[12px] font-semibold ${t.text} ${icon ? "ml-1" : ""}`} numberOfLines={1}>
+      {icon ? <Icon name={icon} size={14} colorClassName={t.icon} weight="semibold" /> : null}
+      <Text
+        className={`shrink text-[12px] font-semibold ${t.text} ${icon ? "ml-1" : ""}`}
+        numberOfLines={1}
+        maxFontSizeMultiplier={1.3}
+      >
         {label}
       </Text>
     </View>
@@ -94,7 +104,7 @@ export function Notice({
 }) {
   const t = NOTICE_TONE[tone];
   return (
-    <View className={`flex-row items-start rounded-2xl px-3.5 py-3 ${t.box} ${className}`}>
+    <View className={`flex-row items-start px-3.5 py-3 ${t.box} ${className}`} style={{ borderRadius: 16, ...CONTINUOUS }}>
       <View className="mt-px">
         <Icon
           name={icon ?? (tone === "danger" ? "error-outline" : tone === "success" ? "check-circle-outline" : "info-outline")}
@@ -103,12 +113,8 @@ export function Notice({
         />
       </View>
       <View className="ml-2.5 min-w-0 flex-1">
-        {title ? <Text className={`text-[13px] font-bold leading-4.5 ${t.text}`}>{title}</Text> : null}
-        <Text
-          className={`${title || tone === "neutral" ? "font-sans" : "font-semibold"} text-[13px] leading-4.5 ${t.text}`}
-        >
-          {text}
-        </Text>
+        {title ? <Text className={`${T.subStrong} ${t.text}`}>{title}</Text> : null}
+        <Text className={`${T.sub} ${t.text}`}>{text}</Text>
         {actionLabel && onAction ? (
           <Pressable
             accessibilityRole="button"
@@ -132,9 +138,11 @@ export type SegmentOption<Id extends string> = {
   accessibilityLabel?: string;
 };
 
+const THUMB_SPRING = { damping: 26, stiffness: 340, mass: 0.8 } as const;
+
 /**
- * Control segmentado. `stacked` pone el icono sobre la etiqueta para que
- * quepan cuatro opciones en una fila.
+ * Control segmentado con un indicador que se desliza entre opciones.
+ * `stacked` pone el icono sobre la etiqueta para que quepan cuatro opciones.
  */
 export function SegmentedControl<Id extends string>({
   options,
@@ -153,11 +161,45 @@ export function SegmentedControl<Id extends string>({
   role?: "tab" | "radio";
   className?: string;
 }) {
+  const [width, setWidth] = useState(0);
+  const index = Math.max(
+    0,
+    options.findIndex((option) => option.id === value),
+  );
+  const segment = width > 0 ? (width - 8) / options.length : 0;
+  const offset = useSharedValue(0);
+  const ready = useSharedValue(0);
+
+  useEffect(() => {
+    if (segment <= 0) return;
+    const target = index * segment;
+    if (ready.get() === 0) {
+      offset.set(target);
+      ready.set(1);
+    } else {
+      offset.set(withSpring(target, THUMB_SPRING));
+    }
+  }, [index, segment, offset, ready]);
+
+  const thumbStyle = useAnimatedStyle(() => ({
+    opacity: ready.get(),
+    transform: [{ translateX: offset.get() }],
+  }));
+
   return (
     <View
-      className={`flex-row rounded-[14px] bg-fill p-1 ${disabled ? "opacity-50" : ""} ${className}`}
+      className={`flex-row bg-fill p-1 ${disabled ? "opacity-50" : ""} ${className}`}
+      style={{ borderRadius: 14, ...CONTINUOUS }}
       accessibilityRole={role === "tab" ? "tablist" : "radiogroup"}
+      onLayout={(event) => setWidth(event.nativeEvent.layout.width)}
     >
+      {segment > 0 ? (
+        <Animated.View
+          pointerEvents="none"
+          className="absolute bottom-1 left-1 top-1 bg-thumb shadow-[0_1px_4px_rgba(17,17,17,0.12)]"
+          style={[{ width: segment, borderRadius: 10, ...CONTINUOUS }, thumbStyle]}
+        />
+      ) : null}
       {options.map((option) => {
         const on = option.id === value;
         return (
@@ -172,18 +214,22 @@ export function SegmentedControl<Id extends string>({
             onPress={() => {
               if (!on) onChange?.(option.id);
             }}
-            className={`flex-1 items-center justify-center rounded-[10px] ${
-              stacked ? "h-13" : "h-9 flex-row"
-            } ${on ? "bg-thumb shadow-[0_1px_4px_rgba(17,17,17,0.12)]" : ""}`}
+            className={`flex-1 items-center justify-center ${stacked ? "h-13" : "h-9 flex-row"}`}
           >
             {option.icon ? (
-              <Icon name={option.icon} size={stacked ? 20 : 17} colorClassName={on ? "accent-ink" : "accent-muted"} />
+              <Icon
+                name={option.icon}
+                size={stacked ? 20 : 17}
+                filled={on}
+                colorClassName={on ? "accent-ink" : "accent-muted"}
+              />
             ) : null}
             <Text
-              className={`${stacked ? "mt-0.5 text-[12px]" : `text-[14px] ${option.icon ? "ml-1.5" : ""}`} font-bold ${
+              className={`${stacked ? "mt-0.5 text-[12px]" : `text-[14px] ${option.icon ? "ml-1.5" : ""}`} font-semibold ${
                 on ? "text-ink" : "text-muted"
               }`}
               numberOfLines={1}
+              maxFontSizeMultiplier={1.3}
             >
               {option.label}
             </Text>
@@ -203,8 +249,8 @@ export function StopTimeline({ stops }: { stops: { key: string; badge: string; n
         return (
           <View key={stop.key} className="flex-row">
             <View className="mr-3 items-center">
-              <View className={`size-7 items-center justify-center rounded-full ${last ? "bg-brand" : "bg-ink"}`}>
-                <Text className={`text-[12px] font-extrabold ${last ? "text-on-brand" : "text-on-ink"}`}>
+              <View className={`size-7 items-center justify-center rounded-full ${last ? "bg-brand" : "bg-fill"}`}>
+                <Text className={`text-[12px] font-bold ${last ? "text-on-brand" : "text-ink"}`} style={NUMERIC}>
                   {stop.badge}
                 </Text>
               </View>
@@ -234,11 +280,11 @@ export function EmptyState({
   className?: string;
 }) {
   return (
-    <View className={`items-center rounded-3xl bg-grouped px-6 py-7 ${className}`}>
+    <View className={`items-center bg-grouped px-6 py-7 ${className}`} style={{ borderRadius: 24, ...CONTINUOUS }}>
       <View className="size-12 items-center justify-center rounded-full bg-surface">
         <Icon name={icon} size={24} colorClassName={iconClassName} />
       </View>
-      <Text className="mt-3 text-center text-[15px] font-bold text-ink">{title}</Text>
+      <Text className={`${T.bodyStrong} mt-3 text-center text-ink`}>{title}</Text>
       <Text className={`${T.sub} mt-1 text-center text-muted`}>{text}</Text>
     </View>
   );
@@ -259,7 +305,7 @@ export function ModalHeader({
       <View className="w-20 items-start">
         <IconButton icon="close" accessibilityLabel="Cerrar" onPress={onClose} />
       </View>
-      <Text className={`${T.headline} min-w-0 flex-1 text-center text-ink`} numberOfLines={1}>
+      <Text className={`${T.headline} min-w-0 flex-1 text-center text-ink`} numberOfLines={1} accessibilityRole="header">
         {title}
       </Text>
       <View className="w-20 items-end">{action}</View>
@@ -267,15 +313,18 @@ export function ModalHeader({
   );
 }
 
-/** Pantalla de confirmación tras enviar algo. */
+/** Pantalla de confirmación tras enviar algo: el check entra con un solo pulso. */
 export function SuccessState({ title, text, children }: { title: string; text: string; children?: ReactNode }) {
   return (
     <View className="flex-1 items-center justify-center px-8 pb-16">
-      <View className="size-24 items-center justify-center rounded-full bg-success-wash">
+      <Animated.View
+        entering={ZoomIn.springify().damping(14).stiffness(180)}
+        className="size-24 items-center justify-center rounded-full bg-success-wash"
+      >
         <View className="size-16 items-center justify-center rounded-full bg-success">
-          <Icon name="check" size={36} colorClassName="accent-white" />
+          <Icon name="check" size={34} colorClassName="accent-white" weight="bold" />
         </View>
-      </View>
+      </Animated.View>
       <Text className={`${T.largeTitle} mt-6 text-center text-ink`}>{title}</Text>
       <Text className={`${T.body} mt-2 text-center text-muted`}>{text}</Text>
       <View className="mt-8 w-full">{children}</View>
@@ -304,12 +353,56 @@ export function StatTile({
       accessibilityLabel={`${label}: ${count}`}
       haptic="select"
       onPress={onPress}
-      className={`flex-1 rounded-2xl px-3 py-3 ${active ? "bg-ink" : "bg-grouped"} ${className}`}
+      className={`flex-1 px-3 py-3 ${active ? "bg-ink" : "bg-grouped"} ${className}`}
+      style={{ borderRadius: 16, ...CONTINUOUS }}
     >
-      <Text className={`text-[22px] font-extrabold tracking-[-0.4px] ${active ? "text-on-ink" : "text-ink"}`}>
+      <Text className={`${T.title} ${active ? "text-on-ink" : "text-ink"}`} style={NUMERIC}>
         {count}
       </Text>
       <Text className={`mt-0.5 text-[12px] font-semibold ${active ? "text-on-ink" : "text-muted"}`} numberOfLines={1}>
+        {label}
+      </Text>
+    </PressableScale>
+  );
+}
+
+/**
+ * Acción grande de una ficha (Cómo llegar, Aportar, Compartir). La principal va
+ * en tinta; el resto en gris. Todas del mismo ancho, en fila.
+ */
+export function ActionTile({
+  icon,
+  label,
+  accessibilityLabel,
+  accessibilityHint,
+  onPress,
+  primary = false,
+  className = "",
+}: {
+  icon: IconName;
+  label: string;
+  accessibilityLabel: string;
+  accessibilityHint?: string;
+  onPress: () => void;
+  primary?: boolean;
+  className?: string;
+}) {
+  return (
+    <PressableScale
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
+      accessibilityHint={accessibilityHint}
+      haptic="tap"
+      onPress={onPress}
+      className={`h-[60px] min-w-0 flex-1 items-center justify-center px-2 ${primary ? "bg-ink" : "bg-fill"} ${className}`}
+      style={{ borderRadius: 16, ...CONTINUOUS }}
+    >
+      <Icon name={icon} size={20} colorClassName={primary ? "accent-on-ink" : "accent-ink"} weight="semibold" />
+      <Text
+        className={`${T.captionStrong} mt-1 ${primary ? "text-on-ink" : "text-ink"}`}
+        numberOfLines={1}
+        maxFontSizeMultiplier={1.3}
+      >
         {label}
       </Text>
     </PressableScale>

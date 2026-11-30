@@ -1,6 +1,5 @@
 import { useState } from "react";
-import { Keyboard, Modal, Platform, ScrollView, Text, TextInput, View } from "react-native";
-import { ScopedTheme } from "uniwind";
+import { Keyboard, Platform, ScrollView, Text, TextInput, View } from "react-native";
 
 import {
   CLOSURE_CATEGORIES,
@@ -13,7 +12,8 @@ import { Icon } from "@/components/Icon";
 import { Button } from "@/components/ui/Button";
 import { ModalHeader, Notice, SuccessState } from "@/components/ui/parts";
 import { PressableScale } from "@/components/ui/PressableScale";
-import { T } from "@/components/ui/type";
+import { SheetModal } from "@/components/ui/SheetModal";
+import { NUMERIC, T } from "@/components/ui/type";
 import { hapticSuccess } from "@/haptics";
 import { formatDistance } from "@/routing/graph";
 
@@ -94,14 +94,7 @@ export function ClosureComposer({
   const where = placeLabel ?? (segmentCount === 1 ? "1 tramo" : `${segmentCount} tramos`);
 
   return (
-    <Modal
-      visible={visible}
-      animationType="slide"
-      presentationStyle={Platform.OS === "ios" ? "pageSheet" : "fullScreen"}
-      onRequestClose={onClose}
-    >
-      <ScopedTheme theme="light">
-        <View className="flex-1 bg-surface">
+    <SheetModal visible={visible} onClose={onClose}>
           <ModalHeader
             title={sent ? "Reporte enviado" : "Reportar vía cerrada"}
             onClose={onClose}
@@ -215,7 +208,7 @@ export function ClosureComposer({
                     ? `Escribe al menos ${CLOSURE_DESCRIPTION_MIN} caracteres`
                     : " "}
                 </Text>
-                <Text className={`${T.caption} text-muted`}>
+                <Text className={`${T.caption} text-muted`} style={NUMERIC}>
                   {body.length}/{CLOSURE_DESCRIPTION_MAX}
                 </Text>
               </View>
@@ -227,8 +220,6 @@ export function ClosureComposer({
               />
             </ScrollView>
           )}
-        </View>
-      </ScopedTheme>
-    </Modal>
+    </SheetModal>
   );
 }

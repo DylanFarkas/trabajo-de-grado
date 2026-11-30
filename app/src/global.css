@@ -1,18 +1,27 @@
 @import 'tailwindcss';
 @import 'uniwind';
 
+/*
+ * SN Pro en tres pesos: 400 (texto), 600 (énfasis) y 700 (títulos).
+ * `font-medium` y `font-extrabold` quedan como alias para no romper nada:
+ * apuntan a 600 y 700, que son los únicos cortes que se cargan.
+ */
 @theme {
   --font-sans: 'SNPro_400Regular';
-  --font-medium: 'SNPro_500Medium';
+  --font-medium: 'SNPro_600SemiBold';
   --font-semibold: 'SNPro_600SemiBold';
   --font-bold: 'SNPro_700Bold';
-  --font-extrabold: 'SNPro_800ExtraBold';
+  --font-extrabold: 'SNPro_700Bold';
 }
 
 /*
  * Paleta de la app. Blanco y negro como base; el rojo Univalle (#EB1D00) solo
  * marca identidad y destino. El azul (`route`) queda para la ruta y tu ubicación.
- * `ink-*` es texto: ink > ink-2 > muted > faint. `muted` cumple AA sobre blanco.
+ * `ink-*` es texto: ink > ink-2 > muted. `faint` es solo para iconos y adornos:
+ * no cumple contraste como texto.
+ *
+ * `chrome` es la superficie flotante sobre el mapa (buscador, controles, barra
+ * de pestañas, sheets). Es opaca: en iOS 26 se cambia por Liquid Glass.
  */
 @layer theme {
   :root {
@@ -29,8 +38,13 @@
       --color-fill: #efeff2;
       --color-fill-strong: #e4e4e8;
       --color-hairline: #e8e8ed;
-      --color-handle: #d8d8dd;
+      --color-handle: #d1d1d6;
       --color-thumb: #ffffff;
+
+      --color-chrome: #ffffff;
+      --color-chrome-border: rgba(17, 17, 17, 0.06);
+      --color-backdrop: #dbe4ee;
+      --color-scrim: rgba(17, 17, 17, 0.32);
 
       --color-brand: #eb1d00;
       --color-brand-ink: #b81600;
@@ -38,10 +52,24 @@
       --color-on-brand: #ffffff;
 
       --color-route: #2563eb;
+      --color-route-wash: #e8effd;
       --color-success: #1f7a45;
       --color-success-wash: #e9f6ee;
       --color-warning: #9a5b00;
       --color-warning-wash: #fff6e3;
+      --color-switch-on: #34c759;
+
+      --color-audience-women: #a8385f;
+      --color-audience-women-wash: #fcebf1;
+      --color-audience-men: #2c5c8f;
+      --color-audience-men-wash: #e6eef8;
+      --color-audience-mixed: #5f4790;
+      --color-audience-mixed-wash: #eee9f6;
+
+      --color-elev-float: rgba(17, 17, 17, 0.12);
+      --color-elev-raised: rgba(17, 17, 17, 0.14);
+      --color-elev-overlay: rgba(17, 17, 17, 0.18);
+      --color-elev-up: rgba(17, 17, 17, 0.06);
     }
     @variant dark {
       --color-ink: #f2f4f7;
@@ -56,8 +84,13 @@
       --color-fill: #1f2632;
       --color-fill-strong: #2a3342;
       --color-hairline: #232c3a;
-      --color-handle: #2c3441;
+      --color-handle: #3a4352;
       --color-thumb: #2a3342;
+
+      --color-chrome: #161d27;
+      --color-chrome-border: rgba(255, 255, 255, 0.07);
+      --color-backdrop: #070b12;
+      --color-scrim: rgba(0, 0, 0, 0.5);
 
       --color-brand: #ff4a2e;
       --color-brand-ink: #ff8a78;
@@ -65,10 +98,45 @@
       --color-on-brand: #ffffff;
 
       --color-route: #60a5fa;
+      --color-route-wash: #15233a;
       --color-success: #6fce8f;
       --color-success-wash: #15271c;
       --color-warning: #f5c46b;
       --color-warning-wash: #2a2213;
+      --color-switch-on: #30d158;
+
+      --color-audience-women: #f29bbb;
+      --color-audience-women-wash: #33202a;
+      --color-audience-men: #8fb8e8;
+      --color-audience-men-wash: #1b2738;
+      --color-audience-mixed: #c0aef0;
+      --color-audience-mixed-wash: #272238;
+
+      --color-elev-float: rgba(0, 0, 0, 0.45);
+      --color-elev-raised: rgba(0, 0, 0, 0.55);
+      --color-elev-overlay: rgba(0, 0, 0, 0.6);
+      --color-elev-up: rgba(0, 0, 0, 0.4);
     }
   }
+}
+
+/*
+ * Elevación en tres niveles. Sombras suaves y del tono de la tinta; de noche
+ * más profundas para despegar el cromo del mapa oscuro.
+ *   elev-float   buscador, controles del mapa, barra de pestañas, píldoras
+ *   elev-raised  sheets y tarjetas flotantes
+ *   elev-overlay menús y resultados de búsqueda (lo que va encima de todo)
+ *   elev-up      barras fijas al pie que proyectan sombra hacia arriba
+ */
+@utility elev-float {
+  box-shadow: 0 6px 18px var(--color-elev-float);
+}
+@utility elev-raised {
+  box-shadow: 0 10px 30px var(--color-elev-raised);
+}
+@utility elev-overlay {
+  box-shadow: 0 16px 40px var(--color-elev-overlay);
+}
+@utility elev-up {
+  box-shadow: 0 -6px 20px var(--color-elev-up);
 }

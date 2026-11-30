@@ -4,7 +4,8 @@ import { ActivityIndicator, Animated, Easing, Pressable, Text, View } from "reac
 import { Icon } from "@/components/Icon";
 import { Button, IconButton } from "@/components/ui/Button";
 import { Notice } from "@/components/ui/parts";
-import { T } from "@/components/ui/type";
+import { ChromeSurface } from "@/components/ui/Surface";
+import { NUMERIC, T } from "@/components/ui/type";
 import { categoryLabel, type ActiveClosure, type ClosureVote } from "@/closures";
 import { formatDistance } from "@/routing/graph";
 
@@ -48,27 +49,33 @@ export function ClosureReportBar({
 
   return (
     <>
-      <View
-        className="absolute left-4 right-4 z-30 flex-row items-center rounded-full bg-elevated py-2 pl-2 pr-2 shadow-[0_8px_24px_rgba(17,17,17,0.16)] dark:shadow-[0_12px_28px_rgba(0,0,0,0.55)]"
+      <ChromeSurface
+        radius={28}
+        elevation="float"
+        className="absolute left-4 right-4 z-30"
         style={{ top }}
+        contentClassName="flex-row items-center py-2 pl-2 pr-2"
       >
         <View className="size-9 items-center justify-center rounded-full bg-brand">
           <Icon name="block" size={18} colorClassName="accent-on-brand" />
         </View>
         <View className="ml-2.5 min-w-0 flex-1">
-          <Text className="text-[14px] font-bold leading-[18px] text-ink" numberOfLines={1}>
+          <Text className={`${T.calloutStrong} text-ink`} numberOfLines={1}>
             Reportando vía cerrada
           </Text>
-          <Text className="font-sans text-[12px] leading-4 text-muted" numberOfLines={1}>
+          <Text className={`${T.caption} text-muted`} numberOfLines={1}>
             Paso 1 de 2 · Elige los tramos en el mapa
           </Text>
         </View>
         <IconButton icon="close" accessibilityLabel="Salir del modo reporte" onPress={onCancel} />
-      </View>
+      </ChromeSurface>
 
-      <View
-        className="absolute left-4 right-4 z-30 rounded-[28px] bg-elevated px-4 pb-4 pt-4 shadow-[0_12px_28px_rgba(17,17,17,0.18)] dark:shadow-[0_12px_28px_rgba(0,0,0,0.55)]"
-        style={{ bottom }}
+      <ChromeSurface
+        radius={28}
+        elevation="raised"
+        className="absolute z-30"
+        style={{ bottom, left: 10, right: 10 }}
+        contentClassName="px-4 pb-4 pt-4"
         onLayout={(event) => onHeight?.(Math.round(event.nativeEvent.layout.height) + bottom)}
       >
         <View className="flex-row items-center">
@@ -80,7 +87,7 @@ export function ClosureReportBar({
               : "Toca la vía cerrada"}
           </Text>
           <View className="ml-2 rounded-full bg-fill px-2 py-0.5">
-            <Text className="text-[12px] font-bold text-ink-2">
+            <Text className="text-[12px] font-semibold text-ink-2" style={NUMERIC}>
               {selectedCount}/{maxSegments}
             </Text>
           </View>
@@ -134,7 +141,7 @@ export function ClosureReportBar({
             className="ml-2 flex-[1.4]"
           />
         </View>
-      </View>
+      </ChromeSurface>
     </>
   );
 }
@@ -263,10 +270,10 @@ export function ClosurePromptCard({
 
   return (
     <Animated.View
-      style={[{ position: "absolute", left: 16, right: 16, zIndex: 30, bottom }, presenceStyle]}
+      style={[{ position: "absolute", left: 10, right: 10, zIndex: 30, bottom }, presenceStyle]}
       accessibilityRole="alert"
     >
-      <View className="rounded-[28px] bg-elevated px-4 pb-5 pt-4 shadow-[0_12px_28px_rgba(17,17,17,0.18)] dark:shadow-[0_12px_28px_rgba(0,0,0,0.55)]">
+      <ChromeSurface radius={28} elevation="raised" contentClassName="px-4 pb-5 pt-4">
       <View className="flex-row items-center">
         <Pressable
           accessibilityRole="button"
@@ -289,10 +296,10 @@ export function ClosurePromptCard({
               />
             </View>
             <View className="ml-2.5 min-w-0 flex-1">
-              <Text className="text-[17px] font-extrabold leading-[22px] tracking-[-0.3px] text-ink" numberOfLines={1}>
+              <Text className={`${T.headline} text-ink`} numberOfLines={1}>
                 Vía cerrada a {formatDistance(distanceM)}
               </Text>
-              <Text className="font-sans text-[12px] leading-4 text-muted" numberOfLines={1}>
+              <Text className={`${T.caption} text-muted`} numberOfLines={1}>
                 {categoryLabel(closure.category)} · {closure.description}
               </Text>
             </View>
@@ -313,7 +320,7 @@ export function ClosurePromptCard({
       {simulated || error ? (
         <Text
           className={`mt-1.5 font-sans text-[11px] leading-4 ${
-            error ? "text-brand-ink" : "text-faint"
+            error ? "text-brand-ink" : "text-muted"
           }`}
           numberOfLines={1}
         >
@@ -337,7 +344,7 @@ export function ClosurePromptCard({
           ) : (
             <>
               <Icon name="check-circle-outline" size={18} colorClassName="accent-success" />
-              <Text className="ml-1.5 text-[13px] font-bold text-ink">Ya está abierta</Text>
+              <Text className="ml-1.5 text-[13px] font-semibold text-ink">Ya está abierta</Text>
             </>
           )}
         </Pressable>
@@ -356,7 +363,7 @@ export function ClosurePromptCard({
           ) : (
             <>
               <Icon name="block" size={17} colorClassName="accent-white" />
-              <Text className="ml-1.5 text-[13px] font-bold text-white">Sigue cerrada</Text>
+              <Text className="ml-1.5 text-[13px] font-semibold text-on-brand">Sigue cerrada</Text>
             </>
           )}
         </Pressable>
@@ -372,7 +379,7 @@ export function ClosurePromptCard({
           style={progressStyle}
         />
       </View>
-      </View>
+      </ChromeSurface>
     </Animated.View>
   );
 }

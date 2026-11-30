@@ -1,94 +1,74 @@
 import '@/global.css';
 import 'react-native-gesture-handler';
 
-import {
-  SNPro_400Regular,
-  SNPro_500Medium,
-  SNPro_600SemiBold,
-  SNPro_700Bold,
-  SNPro_800ExtraBold,
-  useFonts,
-} from '@expo-google-fonts/sn-pro';
+import { MaterialSymbols_500Medium } from '@expo-google-fonts/material-symbols/500Medium';
+import { MaterialSymbols_500Medium_Filled } from '@expo-google-fonts/material-symbols/500Medium_Filled';
+import { useFonts } from 'expo-font';
+import { SNPro_400Regular } from '@expo-google-fonts/sn-pro/400Regular';
+import { SNPro_600SemiBold } from '@expo-google-fonts/sn-pro/600SemiBold';
+import { SNPro_700Bold } from '@expo-google-fonts/sn-pro/700Bold';
 import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { useEffect } from 'react';
-import { View } from 'react-native';
+import { Platform } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { ScopedTheme, useUniwind } from 'uniwind';
 
 import { AuthProvider } from '@/auth';
-import { HomeTabs } from '@/components/HomeTabs';
-import { PlaceDetailsScreen } from '@/components/PlaceDetailsScreen';
-import { ProfileScreen } from '@/components/ProfileScreen';
-import { MapPanelProvider, useMapPanel } from '@/map-panel';
+import { MapPanelProvider } from '@/map-panel';
 
 SplashScreen.preventAutoHideAsync();
 
-function AppChrome() {
-  const { profileOpen, placeDetails } = useMapPanel();
-  const { theme } = useUniwind();
-  const overlayOpen = Boolean(profileOpen || placeDetails);
+// El mapa siempre queda debajo, aunque se abra directo una ficha o el perfil.
+export const unstable_settings = { anchor: 'index' };
 
-  // Solo la interfaz sobre el mapa tiene variante de noche; las pantallas completas quedan claras.
-  return (
-    <View style={{ flex: 1 }}>
-      <View style={{ flex: 1 }}>
-        <Stack screenOptions={{ headerShown: false, animation: "none" }} />
-        <ScopedTheme theme="light">
-          {placeDetails ? (
-            <View
-              style={{
-                position: "absolute",
-                top: 0,
-                right: 0,
-                bottom: 0,
-                left: 0,
-                backgroundColor: "#ffffff",
-                zIndex: 15,
-              }}
-            >
-              <PlaceDetailsScreen key={placeDetails.code} target={placeDetails} />
-            </View>
-          ) : null}
-          {profileOpen ? (
-            <View
-              style={{
-                position: "absolute",
-                top: 0,
-                right: 0,
-                bottom: 0,
-                left: 0,
-                backgroundColor: "#ffffff",
-                zIndex: 20,
-              }}
-            >
-              <ProfileScreen />
-            </View>
-          ) : null}
-        </ScopedTheme>
-      </View>
-      <ScopedTheme theme={overlayOpen || theme !== "dark" ? "light" : "dark"}>
-        <HomeTabs />
-      </ScopedTheme>
-    </View>
-  );
-}
+/**
+ * SN Pro en sus tres pesos. En Android se suman los Material Symbols (contorno y
+ * relleno) que dibujan los iconos; en iOS los iconos son SF Symbols del sistema.
+ */
+const FONTS = {
+  SNPro_400Regular,
+  SNPro_600SemiBold,
+  SNPro_700Bold,
+  ...(Platform.OS === 'android' ? { MaterialSymbols_500Medium, MaterialSymbols_500Medium_Filled } : {}),
+};
+
+/**
+ * En Android el stack nativo desconecta la pantalla de abajo cuando otra opaca
+ * la tapa; al volver, el WebView del mapa se redibuja y se ve un destello.
+ * Como capa transparente (con su propio fondo blanco) el mapa sigue conectado
+ * debajo y la ficha o el perfil se deslizan encima sin cortes. En iOS se usa la
+ * transición nativa normal (push y hoja modal).
+ */
+const PLACE_OPTIONS =
+  Platform.OS === 'android'
+    ? ({
+        presentation: 'transparentModal',
+        // La animación la hace `SlideOver` (más rápida que la nativa); el fondo
+        // transparente deja ver el mapa mientras la ficha entra y sale.
+        animation: 'none',
+        contentStyle: { backgroundColor: 'transparent' },
+      } as const)
+    : ({ animation: 'default' } as const);
+
+const PROFILE_OPTIONS =
+  Platform.OS === 'android'
+    ? ({ presentation: 'transparentModal', animation: 'slide_from_bottom' } as const)
+    : ({ presentation: 'modal', animation: 'default' } as const);
+
+/** Si el mapa no llega a pedir que se oculte el splash, se oculta igual. */
+const SPLASH_FALLBACK_MS = 6000;
 
 export default function RootLayout() {
-  const [loaded, error] = useFonts({
-    SNPro_400Regular,
-    SNPro_500Medium,
-    SNPro_600SemiBold,
-    SNPro_700Bold,
-    SNPro_800ExtraBold,
-  });
+  const [loaded, error] = useFonts(FONTS);
 
   useEffect(() => {
-    if (loaded || error) {
-      SplashScreen.hideAsync();
-    }
-  }, [loaded, error]);
+    // El velo de arranque del mapa oculta el splash al montarse; esto es respaldo.
+    const timer = setTimeout(() => {
+      void SplashScreen.hideAsync();
+    }, SPLASH_FALLBACK_MS);
+    return () => clearTimeout(timer);
+  }, []);
 
   if (!loaded && !error) {
     return null;
@@ -99,7 +79,11 @@ export default function RootLayout() {
       <SafeAreaProvider>
         <AuthProvider>
           <MapPanelProvider>
-            <AppChrome />
+            <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: '#ffffff' } }}>
+              <Stack.Screen name="index" options={{ animation: 'none' }} />
+              <Stack.Screen name="place/[code]" options={PLACE_OPTIONS} />
+              <Stack.Screen name="profile" options={PROFILE_OPTIONS} />
+            </Stack>
           </MapPanelProvider>
         </AuthProvider>
       </SafeAreaProvider>

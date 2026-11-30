@@ -1,12 +1,12 @@
 import { type ComponentRef, useRef, useState } from "react";
-import { Keyboard, Modal, Platform, ScrollView, Text, TextInput, View } from "react-native";
-import { ScopedTheme } from "uniwind";
+import { Keyboard, Platform, ScrollView, Text, TextInput, View } from "react-native";
 
 import { Icon } from "@/components/Icon";
 import { Button, type IconName } from "@/components/ui/Button";
 import { ModalHeader, Notice, SuccessState } from "@/components/ui/parts";
 import { PressableScale } from "@/components/ui/PressableScale";
-import { T } from "@/components/ui/type";
+import { SheetModal } from "@/components/ui/SheetModal";
+import { NUMERIC, T } from "@/components/ui/type";
 import { BODY_MAX, BODY_MIN } from "@/contributions";
 import { hapticSuccess } from "@/haptics";
 
@@ -76,14 +76,7 @@ export function ContributionComposer({
   };
 
   return (
-    <Modal
-      visible={visible}
-      animationType="slide"
-      presentationStyle={Platform.OS === "ios" ? "pageSheet" : "fullScreen"}
-      onRequestClose={onClose}
-    >
-      <ScopedTheme theme="light">
-        <View className="flex-1 bg-surface">
+    <SheetModal visible={visible} onClose={onClose}>
           <ModalHeader
             title={sent ? "Aporte enviado" : editing ? "Editar aporte" : "Aportar información"}
             onClose={onClose}
@@ -158,7 +151,7 @@ export function ContributionComposer({
                     ? `Escribe al menos ${BODY_MIN} caracteres`
                     : " "}
                 </Text>
-                <Text className={`${T.caption} ${nearLimit ? "font-semibold text-warning" : "text-muted"}`}>
+                <Text className={`${T.caption} ${nearLimit ? "font-semibold text-warning" : "text-muted"}`} style={NUMERIC}>
                   {body.length}/{BODY_MAX}
                 </Text>
               </View>
@@ -187,8 +180,6 @@ export function ContributionComposer({
               />
             </ScrollView>
           )}
-        </View>
-      </ScopedTheme>
-    </Modal>
+    </SheetModal>
   );
 }

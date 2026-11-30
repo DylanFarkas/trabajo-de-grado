@@ -37,12 +37,12 @@ function ContributionCard({
 }) {
   const meta = STATUS[item.status];
   return (
-    <View className="mb-3 rounded-3xl border border-hairline bg-surface p-4">
+    <View className="mb-3 rounded-[20px] bg-grouped p-4">
       <View className="flex-row items-center">
-        <View className="size-8 items-center justify-center rounded-xl bg-grouped">
+        <View className="size-8 items-center justify-center rounded-xl bg-surface">
           <Icon name="place" size={16} colorClassName="accent-ink" />
         </View>
-        <Text className="ml-2.5 min-w-0 flex-1 pr-2 text-[14px] font-bold text-ink" numberOfLines={1}>
+        <Text className="ml-2.5 min-w-0 flex-1 pr-2 text-[14px] font-semibold text-ink" numberOfLines={1}>
           {item.placeName}
         </Text>
         <View className="items-end">

@@ -1,13 +1,11 @@
 import { Text, View } from "react-native";
 
-import { Icon } from "@/components/Icon";
 import { OfficialMark } from "@/components/OfficialMark";
 import type { RouteSlot } from "@/components/RouteSheet";
 import { SnapSheet } from "@/components/SnapSheet";
-import { Button, type IconName } from "@/components/ui/Button";
-import { PressableScale } from "@/components/ui/PressableScale";
-import { Chip } from "@/components/ui/parts";
+import { ActionTile, Chip } from "@/components/ui/parts";
 import { SheetHeader } from "@/components/ui/SheetHeader";
+import { CONTINUOUS } from "@/components/ui/Surface";
 import { T } from "@/components/ui/type";
 
 export type PlacePreview = {
@@ -30,38 +28,6 @@ type ExploreSheetProps = {
   visible?: boolean;
   onExited?: () => void;
 };
-
-function ActionTile({
-  icon,
-  label,
-  accessibilityLabel,
-  accessibilityHint,
-  onPress,
-  className = "",
-}: {
-  icon: IconName;
-  label: string;
-  accessibilityLabel: string;
-  accessibilityHint?: string;
-  onPress: () => void;
-  className?: string;
-}) {
-  return (
-    <PressableScale
-      accessibilityRole="button"
-      accessibilityLabel={accessibilityLabel}
-      accessibilityHint={accessibilityHint}
-      haptic="tap"
-      onPress={onPress}
-      className={`h-16 min-w-0 flex-1 items-center justify-center rounded-2xl bg-fill px-2 ${className}`}
-    >
-      <Icon name={icon} size={20} colorClassName="accent-ink" />
-      <Text className={`${T.subStrong} mt-1 text-ink`} numberOfLines={1}>
-        {label}
-      </Text>
-    </PressableScale>
-  );
-}
 
 export function ExploreSheet({
   bottomOffset,
@@ -88,9 +54,12 @@ export function ExploreSheet({
           size="context"
           title={place.title}
           leading={
-            <View className="size-12 items-center justify-center rounded-2xl bg-ink">
-              <Text className="text-[12px] font-extrabold text-on-ink" numberOfLines={1}>
-                {(place.code || place.title).slice(0, 3)}
+            <View
+              className="h-12 min-w-12 items-center justify-center bg-fill px-1.5"
+              style={{ borderRadius: 16, ...CONTINUOUS }}
+            >
+              <Text className="text-[13px] font-bold text-ink" numberOfLines={1}>
+                {(place.code || place.title).slice(0, 4)}
               </Text>
             </View>
           }
@@ -109,8 +78,8 @@ export function ExploreSheet({
           }
           expanded={expanded}
           onToggle={toggle}
-          toggleLabel="lugar"
           onClose={onClosePlace}
+          closeLabel="Cerrar lugar"
         />
       )}
     >
@@ -118,23 +87,25 @@ export function ExploreSheet({
         <Chip
           label={place.detail}
           icon={/baño/i.test(place.detail) ? "wc" : "info-outline"}
-          className="mb-4 self-start"
+          className="mb-3 self-start"
         />
       ) : null}
 
-      <Button
-        label="Cómo llegar"
-        icon="near-me"
-        accessibilityLabel={`Cómo llegar a ${place.title}`}
-        onPress={() => onUsePlace("destination")}
-      />
-      <View className="mt-2.5 flex-row">
+      <View className="flex-row">
+        <ActionTile
+          primary
+          icon="near-me"
+          label="Cómo llegar"
+          accessibilityLabel={`Cómo llegar a ${place.title}`}
+          onPress={() => onUsePlace("destination")}
+        />
         <ActionTile
           icon="trip-origin"
-          label="Ruta desde aquí"
+          label="Desde aquí"
           accessibilityLabel={`Salir desde ${place.title}`}
           accessibilityHint="Usa este lugar como punto de salida"
           onPress={() => onUsePlace("origin")}
+          className="ml-2"
         />
         {onOpenDetails ? (
           <ActionTile
@@ -142,7 +113,7 @@ export function ExploreSheet({
             label="Detalles"
             accessibilityLabel={`Ver más detalles de ${place.title}`}
             onPress={onOpenDetails}
-            className="ml-2.5"
+            className="ml-2"
           />
         ) : null}
       </View>

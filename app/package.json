@@ -3,6 +3,7 @@
   "main": "expo-router/entry",
   "version": "1.0.0",
   "dependencies": {
+    "@expo-google-fonts/material-symbols": "^0.4.55",
     "@expo-google-fonts/sn-pro": "^0.4.0",
     "@expo/ui": "~58.0.26",
     "@expo/vector-icons": "^15.0.2",

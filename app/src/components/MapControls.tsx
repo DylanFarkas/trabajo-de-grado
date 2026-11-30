@@ -1,20 +1,38 @@
+import { useEffect } from "react";
 import { ActivityIndicator, Pressable, Text, View } from "react-native";
+import Animated, {
+  FadeOut,
+  useAnimatedStyle,
+  useSharedValue,
+  withSpring,
+  withTiming,
+} from "react-native-reanimated";
 
-import { Icon } from "@/components/Icon";
+import { Icon, type IconName } from "@/components/Icon";
 import { PressableScale } from "@/components/ui/PressableScale";
+import { ChromeSurface, CONTINUOUS } from "@/components/ui/Surface";
+import { T } from "@/components/ui/type";
 import type { MapTheme, MapThemeMode } from "@/constants/mapTheme";
 
 export const MAP_CONTROLS_WIDTH = 44;
 
-const THEME_OPTIONS: {
-  id: MapThemeMode;
-  label: string;
-  icon: "brightness-auto" | "light-mode" | "dark-mode";
-}[] = [
+const THEME_OPTIONS: { id: MapThemeMode; label: string; icon: IconName }[] = [
   { id: "auto", label: "Automático", icon: "brightness-auto" },
   { id: "day", label: "Día", icon: "light-mode" },
   { id: "night", label: "Noche", icon: "dark-mode" },
 ];
+
+/** El menú crece desde el botón que lo abrió (esquina superior derecha). */
+function menuEnter() {
+  "worklet";
+  return {
+    initialValues: { opacity: 0, transform: [{ scale: 0.9 }] },
+    animations: {
+      opacity: withTiming(1, { duration: 140 }),
+      transform: [{ scale: withSpring(1, { damping: 22, stiffness: 320, mass: 0.7 }) }],
+    },
+  };
+}
 
 type MapControlsProps = {
   top: number;
@@ -28,6 +46,8 @@ type MapControlsProps = {
   themeMenuOpen?: boolean;
   onThemeMenuOpenChange?: (open: boolean) => void;
   onThemeModeChange?: (mode: MapThemeMode) => void;
+  /** Mientras se busca, la cápsula se aparta hacia la derecha para no quedar debajo de las sugerencias. */
+  hidden?: boolean;
 };
 
 function Divider() {
@@ -50,13 +70,31 @@ export function MapControls({
   themeMenuOpen = false,
   onThemeMenuOpenChange,
   onThemeModeChange,
+  hidden = false,
 }: MapControlsProps) {
   const night = theme === "night";
   const showTheme = Boolean(themeMode && onThemeModeChange);
+  const away = useSharedValue(hidden ? 1 : 0);
+
+  useEffect(() => {
+    away.set(withSpring(hidden ? 1 : 0, { damping: 24, stiffness: 280, mass: 0.8 }));
+    if (hidden && themeMenuOpen) onThemeMenuOpenChange?.(false);
+  }, [hidden, away, themeMenuOpen, onThemeMenuOpenChange]);
+
+  // Solo se desliza (sin fundido) para no romper el vidrio de iOS 26.
+  const awayStyle = useAnimatedStyle(() => ({
+    transform: [{ translateX: away.get() * (MAP_CONTROLS_WIDTH + 28) }],
+  }));
 
   return (
-    <View className="absolute right-4 z-20 items-end" style={{ top }} pointerEvents="box-none">
-      <View className="w-11 overflow-hidden rounded-[22px] bg-elevated shadow-[0_6px_20px_rgba(17,17,17,0.14)] dark:shadow-[0_8px_24px_rgba(0,0,0,0.5)]">
+    <Animated.View
+      className="absolute right-4 z-20 items-end"
+      style={[{ top }, awayStyle]}
+      pointerEvents={hidden ? "none" : "box-none"}
+      accessibilityElementsHidden={hidden}
+      importantForAccessibility={hidden ? "no-hide-descendants" : "auto"}
+    >
+      <ChromeSurface radius={22} elevation="float" style={{ width: MAP_CONTROLS_WIDTH }}>
         {onLocate ? (
           <>
             <PressableScale
@@ -66,7 +104,7 @@ export function MapControls({
               disabled={locating}
               onPress={onLocate}
               haptic="tap"
-              scaleTo={0.9}
+              scaleTo={0.88}
               className="h-11 items-center justify-center"
             >
               {locating ? (
@@ -84,10 +122,12 @@ export function MapControls({
           accessibilityLabel={view3d ? "Cambiar a vista 2D" : "Cambiar a vista 3D"}
           onPress={onToggleView}
           haptic="select"
-          scaleTo={0.9}
+          scaleTo={0.88}
           className="h-11 items-center justify-center"
         >
-          <Text className="text-[13px] font-extrabold tracking-[0.3px] text-ink">{view3d ? "3D" : "2D"}</Text>
+          <Text className="text-[13px] font-bold tracking-[0.2px] text-ink" maxFontSizeMultiplier={1.2}>
+            {view3d ? "3D" : "2D"}
+          </Text>
         </PressableScale>
 
         {showTheme ? (
@@ -101,7 +141,8 @@ export function MapControls({
               accessibilityState={{ expanded: themeMenuOpen, busy: themeBusy }}
               disabled={themeBusy}
               onPress={() => onThemeMenuOpenChange?.(!themeMenuOpen)}
-              scaleTo={0.9}
+              haptic="select"
+              scaleTo={0.88}
               className={`h-11 items-center justify-center ${themeMenuOpen ? "bg-fill" : ""}`}
             >
               {themeBusy ? (
@@ -111,11 +152,14 @@ export function MapControls({
                   <Icon
                     name={night ? "dark-mode" : "light-mode"}
                     size={20}
-                    colorClassName="accent-ink dark:accent-[#f5d58a]"
+                    filled={night}
+                    colorClassName="accent-ink dark:accent-warning"
                   />
                   {themeMode === "auto" ? (
-                    <View className="absolute -bottom-1 -right-1.5 size-3.5 items-center justify-center rounded-full border-[1.5px] border-elevated bg-ink">
-                      <Text className="text-[7px] font-extrabold text-on-ink">A</Text>
+                    <View className="absolute -bottom-1 -right-1.5 size-3.5 items-center justify-center rounded-full border-[1.5px] border-chrome bg-ink">
+                      <Text className="text-[7px] font-bold text-on-ink" maxFontSizeMultiplier={1}>
+                        A
+                      </Text>
                     </View>
                   ) : null}
                 </View>
@@ -123,39 +167,44 @@ export function MapControls({
             </PressableScale>
           </>
         ) : null}
-      </View>
+      </ChromeSurface>
 
       {showTheme && themeMenuOpen ? (
-        <View
-          className="mt-2 w-52 overflow-hidden rounded-[20px] bg-elevated p-1.5 shadow-[0_12px_28px_rgba(17,17,17,0.18)] dark:shadow-[0_12px_28px_rgba(0,0,0,0.55)]"
+        <Animated.View
+          entering={menuEnter}
+          exiting={FadeOut.duration(120)}
+          className="mt-2"
           style={{ transformOrigin: "top right" }}
           accessibilityRole="menu"
         >
-          {THEME_OPTIONS.map((option) => {
-            const on = themeMode === option.id;
-            return (
-              <Pressable
-                key={option.id}
-                accessibilityRole="menuitem"
-                accessibilityState={{ selected: on }}
-                accessibilityLabel={option.label}
-                onPress={() => {
-                  onThemeMenuOpenChange?.(false);
-                  if (!on) onThemeModeChange?.(option.id);
-                }}
-                className={`h-11 flex-row items-center rounded-[14px] px-3 active:bg-fill ${on ? "bg-fill" : ""}`}
-              >
-                <Icon name={option.icon} size={18} colorClassName="accent-ink-2" />
-                <Text className="ml-2.5 flex-1 text-[15px] font-semibold text-ink">{option.label}</Text>
-                {on ? <Icon name="check" size={18} colorClassName="accent-ink" /> : null}
-              </Pressable>
-            );
-          })}
-          <Text className="px-3 pb-1.5 pt-1.5 font-sans text-[11px] leading-4 text-muted">
-            Automático: noche de 6:15 p. m. a 5:45 a. m.
-          </Text>
-        </View>
+          <ChromeSurface radius={20} elevation="overlay" style={{ width: 208 }} contentClassName="p-1.5">
+            {THEME_OPTIONS.map((option) => {
+              const on = themeMode === option.id;
+              return (
+                <Pressable
+                  key={option.id}
+                  accessibilityRole="menuitem"
+                  accessibilityState={{ selected: on }}
+                  accessibilityLabel={option.label}
+                  onPress={() => {
+                    onThemeMenuOpenChange?.(false);
+                    if (!on) onThemeModeChange?.(option.id);
+                  }}
+                  className={`h-11 flex-row items-center px-3 active:bg-fill ${on ? "bg-fill" : ""}`}
+                  style={{ borderRadius: 14, ...CONTINUOUS }}
+                >
+                  <Icon name={option.icon} size={18} colorClassName="accent-ink-2" />
+                  <Text className={`${T.bodyStrong} ml-2.5 flex-1 text-ink`}>{option.label}</Text>
+                  {on ? <Icon name="check" size={17} colorClassName="accent-ink" weight="semibold" /> : null}
+                </Pressable>
+              );
+            })}
+            <Text className={`${T.caption} px-3 pb-1.5 pt-1.5 text-muted`}>
+              Automático: noche de 6:15 p. m. a 5:45 a. m.
+            </Text>
+          </ChromeSurface>
+        </Animated.View>
       ) : null}
-    </View>
+    </Animated.View>
   );
 }

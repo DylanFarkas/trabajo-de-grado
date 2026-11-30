@@ -1,6 +1,5 @@
 import { useState } from "react";
-import { ActivityIndicator, Modal, Platform, ScrollView, Text, View } from "react-native";
-import { ScopedTheme } from "uniwind";
+import { ActivityIndicator, ScrollView, Text, View } from "react-native";
 
 import {
   CLOSURE_STATUS_LABEL,
@@ -13,6 +12,7 @@ import { Icon } from "@/components/Icon";
 import { Button } from "@/components/ui/Button";
 import { Chip, ModalHeader, Notice } from "@/components/ui/parts";
 import { PressableScale } from "@/components/ui/PressableScale";
+import { SheetModal } from "@/components/ui/SheetModal";
 import { T } from "@/components/ui/type";
 import { formatDistance } from "@/routing/graph";
 
@@ -81,14 +81,7 @@ export function ClosureDetail({
   const admin = closure?.source === "admin";
 
   return (
-    <Modal
-      visible={closure != null}
-      animationType="slide"
-      presentationStyle={Platform.OS === "ios" ? "pageSheet" : "fullScreen"}
-      onRequestClose={onClose}
-    >
-      <ScopedTheme theme="light">
-        <View className="flex-1 bg-surface">
+    <SheetModal visible={closure != null} onClose={onClose}>
           <ModalHeader title="Vía cerrada" onClose={onClose} />
 
           {closure ? (
@@ -101,7 +94,7 @@ export function ClosureDetail({
                 </Text>
               </View>
 
-              <Text className="mt-4 text-[20px] font-bold leading-7 tracking-[-0.3px] text-ink">
+              <Text className="mt-4 text-[20px] leading-[26px] font-bold tracking-[-0.3px] text-ink">
                 {closure.description}
               </Text>
 
@@ -134,9 +127,9 @@ export function ClosureDetail({
                   className="mt-6"
                 />
               ) : !signedIn ? (
-                <View className="mt-6 flex-row items-center rounded-2xl border border-hairline p-4">
+                <View className="mt-6 flex-row items-center rounded-[20px] bg-grouped p-4">
                   <View className="min-w-0 flex-1 pr-3">
-                    <Text className="text-[15px] font-bold text-ink">¿Pasas por aquí?</Text>
+                    <Text className="text-[15px] font-semibold text-ink">¿Pasas por aquí?</Text>
                     <Text className={`${T.sub} mt-0.5 text-muted`}>Inicia sesión para confirmar si sigue cerrada.</Text>
                   </View>
                   <Button label="Entrar" size="md" accessibilityLabel="Iniciar sesión" onPress={onSignIn} />
@@ -184,7 +177,7 @@ export function ClosureDetail({
                           ) : (
                             <>
                               <Icon name={option.icon} size={18} colorClassName={on ? "accent-on-ink" : "accent-ink"} />
-                              <Text className={`ml-1.5 text-[14px] font-bold ${on ? "text-on-ink" : "text-ink"}`}>
+                              <Text className={`ml-1.5 text-[14px] font-semibold ${on ? "text-on-ink" : "text-ink"}`}>
                                 {option.label}
                               </Text>
                             </>
@@ -202,8 +195,6 @@ export function ClosureDetail({
               )}
             </ScrollView>
           ) : null}
-        </View>
-      </ScopedTheme>
-    </Modal>
+    </SheetModal>
   );
 }

@@ -1,6 +1,7 @@
-import { useEffect, useState } from "react";
-import { ActivityIndicator, Text, View } from "react-native";
 import { Image } from "expo-image";
+import { useEffect, useState } from "react";
+import { Text, View } from "react-native";
+import Animated, { FadeInLeft, FadeInRight } from "react-native-reanimated";
 
 import { Icon } from "@/components/Icon";
 import { SnapSheet } from "@/components/SnapSheet";
@@ -8,6 +9,7 @@ import { Button } from "@/components/ui/Button";
 import { Chip, EmptyState, StopTimeline } from "@/components/ui/parts";
 import { PressableScale } from "@/components/ui/PressableScale";
 import { SheetHeader } from "@/components/ui/SheetHeader";
+import { CONTINUOUS } from "@/components/ui/Surface";
 import { T } from "@/components/ui/type";
 import type { PresetRoute } from "@/places";
 
@@ -24,27 +26,62 @@ type ToursSheetProps = {
   onStart: (route: PresetRoute) => void;
 };
 
-const LIST_THUMB = 64;
-const DETAIL_THUMB = 120;
+const LIST_THUMB = 68;
 
 function RouteThumb({ uri, size }: { uri: string | null; size: number }) {
-  if (uri) {
-    return (
-      <View className="items-center justify-center overflow-hidden rounded-2xl bg-grouped" style={{ width: size, height: size }}>
+  return (
+    <View
+      className="items-center justify-center overflow-hidden bg-fill"
+      style={{ width: size, height: size, borderRadius: 16, ...CONTINUOUS }}
+    >
+      {uri ? (
         <Image
           accessibilityIgnoresInvertColors
-          contentFit="contain"
+          contentFit="cover"
           source={{ uri }}
           style={{ width: size, height: size }}
-          transition={150}
+          transition={180}
         />
-      </View>
-    );
-  }
+      ) : (
+        <Icon name="route" size={Math.round(size * 0.36)} colorClassName="accent-faint" />
+      )}
+    </View>
+  );
+}
 
+/** Imagen grande del detalle: 16:9, recortada con esquinas suaves. */
+function RouteHero({ uri }: { uri: string | null }) {
   return (
-    <View className="items-center justify-center rounded-2xl bg-grouped" style={{ width: size, height: size }}>
-      <Icon name="route" size={Math.round(size * 0.36)} colorClassName="accent-faint" />
+    <View className="w-full overflow-hidden bg-fill" style={{ aspectRatio: 16 / 9, borderRadius: 20, ...CONTINUOUS }}>
+      {uri ? (
+        <Image
+          accessibilityIgnoresInvertColors
+          contentFit="cover"
+          source={{ uri }}
+          style={{ width: "100%", height: "100%" }}
+          transition={200}
+        />
+      ) : (
+        <View className="flex-1 items-center justify-center">
+          <Icon name="route" size={40} colorClassName="accent-faint" />
+        </View>
+      )}
+    </View>
+  );
+}
+
+function ListSkeleton() {
+  return (
+    <View accessibilityLabel="Cargando recorridos">
+      {[0, 1, 2].map((key) => (
+        <View key={key} className="mb-2.5 flex-row items-center bg-grouped p-2.5" style={{ borderRadius: 20, ...CONTINUOUS }}>
+          <View className="bg-fill" style={{ width: LIST_THUMB, height: LIST_THUMB, borderRadius: 16 }} />
+          <View className="ml-3 flex-1">
+            <View className="h-3.5 w-3/5 rounded-full bg-fill" />
+            <View className="mt-2.5 h-3 w-1/3 rounded-full bg-fill" />
+          </View>
+        </View>
+      ))}
     </View>
   );
 }
@@ -90,7 +127,6 @@ export function ToursSheet({
             backLabel="Volver a recorridos"
             expanded={expanded}
             onToggle={toggle}
-            toggleLabel="recorrido"
           />
         ) : (
           <SheetHeader
@@ -98,16 +134,13 @@ export function ToursSheet({
             subtitle="Rutas preparadas por la universidad"
             expanded={expanded}
             onToggle={toggle}
-            toggleLabel="recorridos"
           />
         )
       }
     >
       {selected ? (
-        <View>
-          <View className="items-center">
-            <RouteThumb uri={selected.imageUrl} size={DETAIL_THUMB} />
-          </View>
+        <Animated.View key={`detail-${selected.id}`} entering={FadeInRight.duration(220)}>
+          <RouteHero uri={selected.imageUrl} />
           {selected.description ? (
             <Text className={`${T.body} mt-4 text-ink-2`}>{selected.description}</Text>
           ) : null}
@@ -122,7 +155,7 @@ export function ToursSheet({
           />
 
           <Button
-            label={selectedActive ? "En curso" : "Iniciar recorrido"}
+            label={selectedActive ? "Ver en el mapa" : "Iniciar recorrido"}
             icon={selectedActive ? "near-me" : "play-arrow"}
             variant={selectedActive ? "secondary" : "primary"}
             accessibilityLabel={
@@ -131,12 +164,9 @@ export function ToursSheet({
             onPress={() => onStart(selected)}
             className="mt-2"
           />
-        </View>
+        </Animated.View>
       ) : loading && routes.length === 0 ? (
-        <View className="items-center py-8">
-          <ActivityIndicator size="small" colorClassName="accent-ink" />
-          <Text className={`${T.sub} mt-2 text-muted`}>Cargando recorridos…</Text>
-        </View>
+        <ListSkeleton />
       ) : routes.length === 0 ? (
         <EmptyState
           icon="route"
@@ -144,7 +174,7 @@ export function ToursSheet({
           text="Cuando la universidad publique uno, aparecerá aquí."
         />
       ) : (
-        <View>
+        <Animated.View key="list" entering={FadeInLeft.duration(220)}>
           {routes.map((route) => {
             const active = activeName === route.name;
             return (
@@ -154,13 +184,14 @@ export function ToursSheet({
                 accessibilityLabel={`Ver recorrido ${route.name}${active ? ", en curso" : ""}`}
                 onPress={() => setSelectedId(route.id)}
                 scaleTo={0.98}
-                className={`mb-2.5 flex-row items-center rounded-[20px] border bg-surface p-2.5 ${
-                  active ? "border-ink" : "border-hairline"
+                className={`mb-2.5 flex-row items-center border-[1.5px] bg-grouped p-2.5 ${
+                  active ? "border-ink" : "border-transparent"
                 }`}
+                style={{ borderRadius: 20, ...CONTINUOUS }}
               >
                 <RouteThumb uri={route.imageUrl} size={LIST_THUMB} />
                 <View className="ml-3 min-w-0 flex-1">
-                  <Text className="text-[16px] font-bold leading-5.25 text-ink" numberOfLines={2}>
+                  <Text className={`${T.bodyStrong} text-ink`} numberOfLines={2}>
                     {route.name}
                   </Text>
                   {active ? (
@@ -170,12 +201,12 @@ export function ToursSheet({
                   )}
                 </View>
                 <View className="ml-2 mr-1">
-                  <Icon name="chevron-right" size={22} colorClassName="accent-faint" />
+                  <Icon name="chevron-right" size={18} colorClassName="accent-faint" weight="semibold" />
                 </View>
               </PressableScale>
             );
           })}
-        </View>
+        </Animated.View>
       )}
     </SnapSheet>
   );

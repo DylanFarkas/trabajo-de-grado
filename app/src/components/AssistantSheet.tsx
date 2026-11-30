@@ -1,18 +1,21 @@
-import {
-  KeyboardAvoidingView,
-  Platform,
-  ScrollView,
-  Text,
-  TextInput,
-  View,
-} from "react-native";
+import { useEffect } from "react";
+import { ActivityIndicator, KeyboardAvoidingView, Platform, ScrollView, Text, TextInput, View } from "react-native";
+import Animated, {
+  FadeIn,
+  useAnimatedStyle,
+  useReducedMotion,
+  useSharedValue,
+  withRepeat,
+  withTiming,
+} from "react-native-reanimated";
 
 import { Icon } from "@/components/Icon";
 import { SnapSheet } from "@/components/SnapSheet";
-import { Button } from "@/components/ui/Button";
 import { Notice } from "@/components/ui/parts";
 import { PressableScale } from "@/components/ui/PressableScale";
 import { SheetHeader } from "@/components/ui/SheetHeader";
+import { CONTINUOUS } from "@/components/ui/Surface";
+import { Switch } from "@/components/ui/Switch";
 import { T } from "@/components/ui/type";
 
 const EXAMPLES = [
@@ -39,6 +42,31 @@ type AssistantSheetProps = {
   onExited?: () => void;
 };
 
+/** "Pensando…" con un pulso suave mientras el asistente interpreta el pedido. */
+function Thinking() {
+  const reduceMotion = useReducedMotion();
+  const pulse = useSharedValue(1);
+  useEffect(() => {
+    if (reduceMotion) return;
+    pulse.set(withRepeat(withTiming(0.35, { duration: 700 }), -1, true));
+  }, [pulse, reduceMotion]);
+  const style = useAnimatedStyle(() => ({ opacity: pulse.get() }));
+
+  return (
+    <Animated.View
+      entering={FadeIn.duration(160)}
+      className="mb-3 flex-row items-center px-1"
+      accessibilityLiveRegion="polite"
+      accessibilityLabel="Interpretando tu pedido"
+    >
+      <Animated.View style={style}>
+        <Icon name="auto-awesome" size={16} colorClassName="accent-ink-2" />
+      </Animated.View>
+      <Text className={`${T.subStrong} ml-2 text-ink-2`}>Pensando en tu ruta…</Text>
+    </Animated.View>
+  );
+}
+
 export function AssistantSheet({
   bottomOffset,
   maxHeight,
@@ -54,7 +82,8 @@ export function AssistantSheet({
   visible,
   onExited,
 }: AssistantSheetProps) {
-  const submitDisabled = loading || prompt.trim().length === 0;
+  const canSend = !loading && prompt.trim().length > 0;
+  const needsOrigin = Boolean(error && /Ubicación de prueba/i.test(error) && !mockLocationActive);
 
   return (
     <KeyboardAvoidingView
@@ -66,104 +95,29 @@ export function AssistantSheet({
       <SnapSheet
         absolute={false}
         bottomOffset={0}
+        exitOffset={bottomOffset}
         maxHeight={maxHeight}
         onHeight={onHeight}
         visible={visible}
         onExited={onExited}
+        toggleDisabled={loading}
         header={({ expanded, toggle }) => (
           <SheetHeader
             title="Asistente de rutas"
-            subtitle="Di a dónde quieres ir en el campus"
+            subtitle="Dime a dónde quieres ir dentro del campus"
             expanded={expanded}
             onToggle={toggle}
-            toggleLabel="asistente"
             toggleDisabled={loading}
             onClose={onClose}
             closeLabel="Cerrar asistente"
           />
         )}
       >
-        <View className="mb-3 rounded-[22px] border border-hairline bg-surface p-3.5 shadow-[0_2px_10px_rgba(17,17,17,0.05)]">
-          <TextInput
-            value={prompt}
-            onChangeText={onPromptChange}
-            placeholder="Ej: quiero ir al B13"
-            placeholderTextColorClassName="accent-faint"
-            selectionColorClassName="accent-brand"
-            cursorColorClassName="accent-brand"
-            className="min-h-20 px-0 pb-2 font-sans text-[17px] leading-6 text-ink"
-            style={{
-              margin: 0,
-              includeFontPadding: false,
-              paddingTop: Platform.OS === "android" ? 4 : 2,
-            }}
-            multiline
-            numberOfLines={3}
-            textAlignVertical="top"
-            autoCorrect
-            autoCapitalize="sentences"
-            editable={!loading}
-            underlineColorAndroid="transparent"
-            importantForAutofill="no"
-            accessibilityLabel="Pedido en lenguaje natural"
-          />
-          <View className="flex-row items-center">
-            <Icon name="auto-awesome" size={15} colorClassName="accent-faint" />
-            <Text className={`${T.caption} ml-1.5 min-w-0 flex-1 text-muted`} numberOfLines={1}>
-              Solo rutas dentro del campus
-            </Text>
-            <Button
-              label="Generar ruta"
-              icon="arrow-upward"
-              size="sm"
-              accessibilityLabel="Generar ruta con el asistente"
-              disabled={submitDisabled && !loading}
-              loading={loading}
-              onPress={onSubmit}
-            />
-          </View>
-        </View>
-
-        {error ? <Notice tone="danger" text={error} className="mb-3" /> : null}
-
-        {onToggleMockLocation ? (
-          <PressableScale
-            accessibilityRole="switch"
-            accessibilityState={{ checked: mockLocationActive }}
-            accessibilityLabel="Ubicación de prueba en el campus"
-            disabled={loading}
-            onPress={onToggleMockLocation}
-            haptic="select"
-            scaleTo={0.98}
-            className="mb-4 flex-row items-center rounded-[20px] bg-grouped p-3.5"
-          >
-            <View className="mr-3 size-9 items-center justify-center rounded-xl bg-surface">
-              <Icon name="place" size={20} colorClassName={mockLocationActive ? "accent-route" : "accent-ink-2"} />
-            </View>
-            <View className="min-w-0 flex-1 pr-2.5">
-              <Text className="text-[15px] font-bold text-ink">Ubicación de prueba</Text>
-              <Text className={`${T.caption} mt-0.5 text-muted`}>
-                {mockLocationActive
-                  ? "Activa · cerca de la Biblioteca (E19)"
-                  : "Actívala si estás fuera del campus"}
-              </Text>
-            </View>
-            <View
-              className={`h-7.5 w-12.5 flex-row items-center rounded-full px-0.5 ${
-                mockLocationActive ? "justify-end bg-[#34c759]" : "justify-start bg-fill-strong"
-              }`}
-            >
-              <View className="size-6.5 rounded-full bg-white shadow-[0_2px_4px_rgba(0,0,0,0.18)]" />
-            </View>
-          </PressableScale>
-        ) : null}
-
-        <Text className={`${T.eyebrow} mb-2.5 text-muted`}>Prueba con</Text>
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
-          className="-mx-5 mb-1"
+          className="-mx-5 mb-3"
           contentContainerClassName="px-5"
         >
           {EXAMPLES.map((example) => (
@@ -174,12 +128,87 @@ export function AssistantSheet({
               disabled={loading}
               onPress={() => onPromptChange(example)}
               haptic="select"
-              className="mr-2 h-9 justify-center rounded-full border border-hairline bg-surface px-3.5"
+              className="mr-2 h-9 justify-center rounded-full bg-fill px-3.5"
             >
-              <Text className="text-[13px] font-semibold text-ink-2">{example}</Text>
+              <Text className={`${T.subStrong} text-ink-2`}>{example}</Text>
             </PressableScale>
           ))}
         </ScrollView>
+
+        {loading ? <Thinking /> : null}
+
+        <View className="mb-2 flex-row items-end bg-grouped py-2 pl-4 pr-2" style={{ borderRadius: 24, ...CONTINUOUS }}>
+          <TextInput
+            value={prompt}
+            onChangeText={onPromptChange}
+            placeholder="Ej.: quiero ir al B13"
+            placeholderTextColorClassName="accent-muted"
+            selectionColorClassName="accent-brand"
+            cursorColorClassName="accent-brand"
+            className="max-h-28 min-h-10 min-w-0 flex-1 py-2 font-sans text-[16px] leading-[22px] text-ink"
+            style={{ margin: 0, includeFontPadding: false }}
+            multiline
+            textAlignVertical="top"
+            autoCorrect
+            autoCapitalize="sentences"
+            editable={!loading}
+            underlineColorAndroid="transparent"
+            importantForAutofill="no"
+            submitBehavior="blurAndSubmit"
+            returnKeyType="send"
+            onSubmitEditing={() => {
+              if (canSend) onSubmit();
+            }}
+            accessibilityLabel="Pedido en lenguaje natural"
+          />
+          <PressableScale
+            accessibilityRole="button"
+            accessibilityLabel="Generar ruta con el asistente"
+            accessibilityState={{ disabled: !canSend, busy: loading }}
+            disabled={!canSend}
+            haptic="tap"
+            scaleTo={0.9}
+            onPress={onSubmit}
+            className={`mb-0.5 ml-2 size-9 items-center justify-center rounded-full ${canSend || loading ? "bg-ink" : "bg-fill-strong"}`}
+          >
+            {loading ? (
+              <ActivityIndicator size="small" colorClassName="accent-on-ink" />
+            ) : (
+              <Icon name="arrow-upward" size={18} colorClassName={canSend ? "accent-on-ink" : "accent-muted"} weight="bold" />
+            )}
+          </PressableScale>
+        </View>
+        <Text className={`${T.caption} mb-3 px-1 text-muted`}>
+          Solo arma rutas dentro del campus. Puedes decir desde dónde sales y cómo vas.
+        </Text>
+
+        {error ? (
+          <Notice
+            tone="danger"
+            text={error}
+            actionLabel={needsOrigin && onToggleMockLocation ? "Activar ubicación de prueba" : undefined}
+            onAction={needsOrigin ? onToggleMockLocation : undefined}
+            className="mb-3"
+          />
+        ) : null}
+
+        {onToggleMockLocation ? (
+          <View className="mb-1 flex-row items-center bg-grouped px-4 py-3" style={{ borderRadius: 20, ...CONTINUOUS }}>
+            <Icon name="place" size={20} colorClassName={mockLocationActive ? "accent-route" : "accent-ink-2"} />
+            <View className="ml-3 min-w-0 flex-1 pr-3">
+              <Text className={`${T.calloutStrong} text-ink`}>Ubicación de prueba</Text>
+              <Text className={`${T.caption} mt-0.5 text-muted`}>
+                {mockLocationActive ? "Activa · cerca de la Biblioteca (E19)" : "Úsala si estás fuera del campus"}
+              </Text>
+            </View>
+            <Switch
+              value={mockLocationActive}
+              onValueChange={() => onToggleMockLocation()}
+              disabled={loading}
+              accessibilityLabel="Ubicación de prueba en el campus"
+            />
+          </View>
+        ) : null}
       </SnapSheet>
     </KeyboardAvoidingView>
   );

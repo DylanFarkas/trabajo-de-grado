@@ -5,8 +5,9 @@ import { IconButton } from "@/components/ui/Button";
 import { T } from "@/components/ui/type";
 
 /**
- * Cabecera común de los sheets: título, subtítulo y los controles de recoger y
- * cerrar a la derecha. Tocar el título también recoge o despliega.
+ * Cabecera común de los sheets: título, subtítulo y, si aplica, la X de cerrar.
+ * Recoger o desplegar se hace arrastrando, tocando el asa o el título: no hace
+ * falta un botón extra que compita con el contenido.
  */
 export function SheetHeader({
   title,
@@ -14,9 +15,7 @@ export function SheetHeader({
   eyebrow,
   leading,
   size = "root",
-  expanded,
   onToggle,
-  toggleLabel,
   onClose,
   closeLabel = "Cerrar",
   onBack,
@@ -30,10 +29,10 @@ export function SheetHeader({
   leading?: ReactNode;
   /** `root` para pestañas (22 pt), `context` para un lugar o una ruta (20 pt). */
   size?: "root" | "context";
-  expanded: boolean;
+  expanded?: boolean;
   onToggle: () => void;
-  /** Sufijo del label de accesibilidad: "Minimizar {x}" / "Mostrar {x}". */
-  toggleLabel: string;
+  /** Ya no se usa: el asa del sheet tiene su propia etiqueta de accesibilidad. */
+  toggleLabel?: string;
   onClose?: () => void;
   closeLabel?: string;
   onBack?: () => void;
@@ -45,12 +44,20 @@ export function SheetHeader({
   return (
     <View className="flex-row items-start pb-3">
       {onBack ? (
-        <IconButton icon="arrow-back" accessibilityLabel={backLabel} onPress={onBack} className="mr-3 mt-0.5" />
+        <IconButton icon="arrow-back" accessibilityLabel={backLabel} onPress={onBack} className="-ml-1 mr-2.5 mt-0.5" />
       ) : null}
       {leading ? <View className="mr-3">{leading}</View> : null}
-      <Pressable accessible={false} onPress={onToggle} className="mr-2 min-w-0 flex-1">
-        {eyebrow ? <Text className={`${T.eyebrow} mb-0.5 text-muted`}>{eyebrow}</Text> : null}
-        <Text className={`${size === "root" ? T.title : T.title2} text-ink`} numberOfLines={titleLines}>
+      <Pressable
+        accessible={false}
+        onPress={toggleDisabled ? undefined : onToggle}
+        className="mr-2 min-w-0 flex-1"
+      >
+        {eyebrow ? <Text className={`${T.subStrong} mb-0.5 text-muted`}>{eyebrow}</Text> : null}
+        <Text
+          className={`${size === "root" ? T.title : T.title2} text-ink`}
+          numberOfLines={titleLines}
+          accessibilityRole="header"
+        >
           {title}
         </Text>
         {typeof subtitle === "string" ? (
@@ -61,23 +68,16 @@ export function SheetHeader({
           <View className="mt-1">{subtitle}</View>
         ) : null}
       </Pressable>
-      <View className="flex-row items-center">
+      {onClose ? (
         <IconButton
-          icon={expanded ? "expand-more" : "expand-less"}
-          accessibilityLabel={`${expanded ? "Minimizar" : "Mostrar"} ${toggleLabel}`}
-          onPress={onToggle}
+          icon="close"
+          size="sm"
+          accessibilityLabel={closeLabel}
+          onPress={onClose}
           disabled={toggleDisabled}
+          className="mt-0.5"
         />
-        {onClose ? (
-          <IconButton
-            icon="close"
-            accessibilityLabel={closeLabel}
-            onPress={onClose}
-            disabled={toggleDisabled}
-            className="ml-2"
-          />
-        ) : null}
-      </View>
+      ) : null}
     </View>
   );
 }

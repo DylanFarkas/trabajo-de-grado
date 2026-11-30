@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ActivityIndicator, Text, View } from "react-native";
+import Animated, { FadeIn } from "react-native-reanimated";
 
 import { Icon } from "@/components/Icon";
 import { SnapSheet } from "@/components/SnapSheet";
@@ -7,7 +8,8 @@ import { Button, IconButton, type IconName } from "@/components/ui/Button";
 import { Notice, SegmentedControl, StopTimeline, type SegmentOption } from "@/components/ui/parts";
 import { PressableScale } from "@/components/ui/PressableScale";
 import { SheetHeader } from "@/components/ui/SheetHeader";
-import { T } from "@/components/ui/type";
+import { CONTINUOUS } from "@/components/ui/Surface";
+import { NUMERIC, T } from "@/components/ui/type";
 import { hapticSuccess, hapticWarning } from "@/haptics";
 import type { WalkCost } from "@/routing/graph";
 import type { StreetProfile } from "@/routing/openRouteService";
@@ -133,7 +135,7 @@ function ChoiceRow({
       <View
         className={`size-10 items-center justify-center rounded-full ${highlight ? "bg-route" : "bg-surface"}`}
       >
-        <Icon name={icon} size={20} colorClassName={highlight ? "accent-on-brand" : "accent-ink"} />
+        <Icon name={icon} size={19} colorClassName={highlight ? "accent-on-brand" : "accent-ink"} weight="semibold" />
       </View>
       <View
         className={`ml-3 min-w-0 flex-1 flex-row items-center py-3.5 pr-3.5 ${
@@ -151,7 +153,7 @@ function ChoiceRow({
         {loading ? (
           <ActivityIndicator size="small" colorClassName="accent-muted" />
         ) : (
-          <Icon name="chevron-right" size={20} colorClassName="accent-faint" />
+          <Icon name="chevron-right" size={18} colorClassName="accent-faint" weight="semibold" />
         )}
       </View>
     </PressableScale>
@@ -212,9 +214,9 @@ function RouteSummary({
 }) {
   if (routing) {
     return (
-      <View className="flex-row items-center">
+      <View className="h-8 flex-row items-center">
         <ActivityIndicator size="small" colorClassName="accent-muted" />
-        <Text className={`${T.sub} ml-2 text-muted`}>Calculando la mejor ruta…</Text>
+        <Text className={`${T.callout} ml-2 text-muted`}>Calculando la mejor ruta…</Text>
       </View>
     );
   }
@@ -230,9 +232,11 @@ function RouteSummary({
   return (
     <View accessible accessibilityLabel={[distanceLabel, durationLabel, routeMeta].filter(Boolean).join(", ")}>
       <View className="flex-row items-baseline">
-        <Text className="text-[26px] font-extrabold leading-8 tracking-[-0.6px] text-ink">{headline}</Text>
+        <Text className={`${T.display} text-ink`} style={NUMERIC}>
+          {headline}
+        </Text>
         {inline.length ? (
-          <Text className={`${T.body} ml-2 min-w-0 flex-1 text-muted`} numberOfLines={1}>
+          <Text className={`${T.body} ml-2 min-w-0 flex-1 text-muted`} style={NUMERIC} numberOfLines={1}>
             {inline.join(" · ")}
           </Text>
         ) : null}
@@ -243,7 +247,7 @@ function RouteSummary({
         </Text>
       ) : null}
       {streetSourceLabel ? (
-        <Text className={`${T.caption} mt-1 text-faint`}>{streetSourceLabel}</Text>
+        <Text className={`${T.caption} mt-1 text-muted`}>{streetSourceLabel}</Text>
       ) : null}
     </View>
   );
@@ -388,6 +392,7 @@ export function RouteSheet({
         />
       )}
     >
+      <Animated.View key={hasPreset ? "preset" : nightChoiceOpen ? "night" : picking ? `pick-${picking}` : "route"} entering={FadeIn.duration(180)}>
       {hasPreset ? (
         <StopTimeline
           stops={presetStops!.map((stop) => ({
@@ -406,22 +411,23 @@ export function RouteSheet({
               disabled={routing}
               haptic="select"
               onPress={() => onChooseWalkCost?.(option.id)}
-              className="mb-2 flex-row items-center rounded-[20px] border border-hairline bg-surface px-4 py-3.5"
+              className="mb-2 flex-row items-center bg-grouped px-4 py-3.5"
+              style={{ borderRadius: 20, ...CONTINUOUS }}
             >
-              <View className="mr-3 size-10 items-center justify-center rounded-full bg-ink">
-                <Icon name={option.icon} size={20} colorClassName="accent-on-ink" />
+              <View className="mr-3 size-10 items-center justify-center rounded-full bg-surface">
+                <Icon name={option.icon} size={20} colorClassName="accent-ink" weight="semibold" />
               </View>
               <View className="min-w-0 flex-1">
                 <Text className={`${T.bodyStrong} text-ink`}>{option.title}</Text>
                 <Text className={`${T.sub} mt-0.5 text-muted`}>{option.detail}</Text>
               </View>
-              <Icon name="chevron-right" size={20} colorClassName="accent-faint" />
+              <Icon name="chevron-right" size={18} colorClassName="accent-faint" weight="semibold" />
             </PressableScale>
           ))}
         </View>
       ) : picking ? (
         <View>
-          <View className="overflow-hidden rounded-[20px] bg-grouped">
+          <View className="overflow-hidden bg-grouped" style={{ borderRadius: 20, ...CONTINUOUS }}>
             {picking === "origin" && onUseMyLocation ? (
               <ChoiceRow
                 icon="my-location"
@@ -470,8 +476,15 @@ export function RouteSheet({
             disabled={routing}
             className="mb-3"
           />
-          <View className="flex-row items-center rounded-[20px] bg-grouped py-1 pr-1.5">
+          <View className="flex-row items-center bg-grouped py-1 pr-1.5" style={{ borderRadius: 20, ...CONTINUOUS }}>
             <View className="min-w-0 flex-1">
+              <View pointerEvents="none" className="absolute bottom-0 left-0 top-0 w-10 items-center justify-center">
+                <View className="items-center" style={{ gap: 3 }}>
+                  {[0, 1, 2].map((dot) => (
+                    <View key={dot} className="size-[3px] rounded-full bg-faint" />
+                  ))}
+                </View>
+              </View>
               <EndpointRow slot="origin" value={originName} onPress={() => onPickSlot("origin")} />
               <EndpointRow
                 slot="destination"
@@ -491,6 +504,7 @@ export function RouteSheet({
           </View>
         </View>
       )}
+      </Animated.View>
 
       {error ? <Notice tone="danger" text={error} className="mt-3" /> : null}
 

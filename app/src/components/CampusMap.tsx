@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } from "react";
-import { Keyboard, Text, TextInput, useWindowDimensions, View } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { BackHandler, Keyboard, Linking, Platform, TextInput, View } from "react-native";
+import { useSafeAreaFrame, useSafeAreaInsets } from "react-native-safe-area-context";
 import WebView, { type WebViewMessageEvent } from "react-native-webview";
 import { withUniwind } from "uniwind";
 import * as Location from "expo-location";
+import { useFocusEffect } from "expo-router";
+import { StatusBar } from "expo-status-bar";
 
 import edificios from "@/assets/geojson/edificios.json";
 import aristasRed from "@/assets/geojson/aristas_red.json";
@@ -67,7 +69,11 @@ import type { BuildingProperties, GeoJsonFeatureCollection } from "@/types/campu
 import { MAP_HEADER_HEIGHT, MapHeader } from "@/components/MapHeader";
 import { AssistantSheet } from "@/components/AssistantSheet";
 import { ExploreSheet } from "@/components/ExploreSheet";
-import { homeTabBarHeight } from "@/components/HomeTabs";
+import { HomeTabs, SHEET_GAP, floatingTabBarZone, tabBarBottom } from "@/components/HomeTabs";
+import { LaunchVeil } from "@/components/LaunchVeil";
+import { MapErrorState } from "@/components/MapErrorState";
+import { ToastView, useToast } from "@/components/ui/Toast";
+import { hapticLongPress, hapticSelect } from "@/haptics";
 import { MapControls } from "@/components/MapControls";
 import { RouteSheet, type RouteClosureNotice, type RouteSlot } from "@/components/RouteSheet";
 import { useSheetPresence } from "@/components/SnapSheet";
@@ -97,6 +103,7 @@ import {
   useEffectivePosition,
 } from "@/location/position";
 import { useCampusClosures } from "@/useClosures";
+import { useRecentPlaces } from "@/recents";
 
 const UniWebView = withUniwind(WebView);
 
@@ -274,19 +281,48 @@ function buildMapHtml(initialTheme: MapTheme): string {
     .theme-veil { transition: opacity 0.45s ease; }
     .theme-veil.on { opacity: 1; transition-duration: 0.18s; }
 
-    .maplibregl-ctrl-attrib { font-size: 9px; opacity: 0.7; }
-    .maplibregl-ctrl-attrib.maplibregl-compact { background: rgba(255,255,255,0.7); }
+    .maplibregl-ctrl-bottom-right { transition: bottom 0.35s cubic-bezier(.2,.8,.2,1); }
+    .maplibregl-ctrl-bottom-right .maplibregl-ctrl { margin: 0 12px 10px 0; }
+    .maplibregl-ctrl-attrib { font: 500 10px system-ui, sans-serif; color: #6e6e73; }
+    .maplibregl-ctrl-attrib.maplibregl-compact {
+      background: rgba(255,255,255,0.88); border-radius: 12px; min-height: 22px;
+      box-shadow: 0 2px 8px rgba(17,17,17,0.12);
+    }
+    .maplibregl-ctrl-attrib a { color: #3a3a3c; }
+    .maplibregl-ctrl-attrib.maplibregl-compact { opacity: 0.85; }
+    .maplibregl-ctrl-attrib.maplibregl-compact-show { opacity: 1; }
+    .maplibregl-popup-content {
+      border-radius: 14px; padding: 8px 12px; font: 600 13px system-ui, sans-serif; color: #111111;
+      box-shadow: 0 10px 24px rgba(17,17,17,0.18);
+    }
+    .maplibregl-popup-close-button { display: none; }
+    @keyframes marker-pop {
+      0% { transform: scale(0.4); opacity: 0; }
+      70% { transform: scale(1.06); opacity: 1; }
+      100% { transform: scale(1); opacity: 1; }
+    }
+    .marker-pop { animation: marker-pop 0.34s cubic-bezier(.2,.8,.2,1) both; }
     .route-marker {
       width: 30px; height: 30px; border-radius: 15px;
-      border: 2.5px solid #fff; box-shadow: 0 6px 16px rgba(28,25,23,0.32);
+      border: 2.5px solid #fff; box-shadow: 0 6px 16px rgba(17,17,17,0.3);
       display: flex; align-items: center; justify-content: center;
-      font: 800 12px system-ui, sans-serif; color: #fff;
+      font: 700 12px system-ui, sans-serif; color: #fff;
     }
     .route-marker.origin, .route-marker.stop { background: #111111; }
     .route-marker.dest, .route-marker.stop-last {
       background: #EB1D00;
-      box-shadow: 0 0 0 5px rgba(235,29,0,0.18), 0 6px 16px rgba(28,25,23,0.32);
+      box-shadow: 0 0 0 5px rgba(235,29,0,0.18), 0 6px 16px rgba(17,17,17,0.3);
     }
+    .selection-pin { width: 34px; height: 44px; transform-origin: 50% 100%; }
+    .selection-pin svg { width: 34px; height: 44px; filter: drop-shadow(0 6px 10px rgba(17,17,17,0.3)); }
+    .selection-pin .pin-body { fill: #EB1D00; }
+    .selection-pin .pin-dot { fill: #ffffff; }
+    @keyframes pin-drop {
+      0% { transform: translateY(-18px) scale(0.6); opacity: 0; }
+      60% { transform: translateY(2px) scale(1.04); opacity: 1; }
+      100% { transform: translateY(0) scale(1); opacity: 1; }
+    }
+    .selection-pin.drop { animation: pin-drop 0.42s cubic-bezier(.2,.8,.2,1) both; }
     .route-marker.parking { background: #0f766e; }
     .route-marker.parking.bike { background: #ea580c; }
     .route-marker.parking.moto { background: #475569; }
@@ -296,30 +332,22 @@ function buildMapHtml(initialTheme: MapTheme): string {
       background: #111111; border: 2.5px solid #fff;
       box-shadow: 0 6px 14px rgba(17,17,17,0.28);
       display: flex; align-items: center; justify-content: center;
-      font: 800 11px system-ui, sans-serif; color: #fff;
+      font: 700 11px system-ui, sans-serif; color: #fff;
     }
     .user-marker {
       position: relative;
       width: 18px; height: 18px; border-radius: 9px;
       background: #2563eb; border: 3px solid #fff;
-      box-shadow: 0 0 0 6px rgba(37,99,235,0.22), 0 6px 14px rgba(17,17,17,0.28);
+      box-shadow: 0 0 0 6px rgba(37,99,235,0.18), 0 6px 14px rgba(17,17,17,0.28);
+    }
+    .user-marker::after {
+      content: ""; position: absolute; inset: -3px; border-radius: 50%;
+      border: 2px solid rgba(37,99,235,0.45);
+      animation: user-pulse 2.6s ease-out infinite;
     }
     .route-marker, .entrance-marker, .user-marker {
       transition: background-color 0.3s ease, border-color 0.3s ease, box-shadow 0.3s ease, color 0.3s ease;
     }
-    .maplibregl-ctrl-bottom-left { bottom: 220px; left: 16px; }
-    .maplibregl-ctrl-bottom-left .maplibregl-ctrl { margin: 0 0 12px 0; }
-    .maplibregl-ctrl-group {
-      border-radius: 22px !important; overflow: hidden; background: #ffffff;
-      box-shadow: 0 6px 20px rgba(17,17,17,0.14) !important;
-    }
-    .maplibregl-ctrl-group button { width: 44px; height: 44px; }
-    .maplibregl-ctrl-group button + button { border-top: none; position: relative; }
-    .maplibregl-ctrl-group button + button::before {
-      content: ""; position: absolute; top: 0; left: 10px; right: 10px; height: 1px; background: #e8e8ed;
-    }
-    body[data-theme="night"] .maplibregl-ctrl-group button + button::before { background: #232c3a; }
-    .maplibregl-ctrl-group button:active { background: #efeff2; }
 
     body[data-theme="night"] .route-marker {
       border-color: #0b1220;
@@ -350,23 +378,15 @@ function buildMapHtml(initialTheme: MapTheme): string {
       background: #60a5fa; border-color: #0b1220;
       box-shadow: 0 0 0 6px rgba(96,165,250,0.22), 0 0 22px rgba(96,165,250,0.6);
     }
-    body[data-theme="night"] .user-marker::after {
-      content: ""; position: absolute; inset: -3px; border-radius: 50%;
-      border: 2px solid rgba(96,165,250,0.7);
-      animation: user-pulse 2.4s ease-out infinite;
-    }
+    body[data-theme="night"] .user-marker::after { border-color: rgba(96,165,250,0.7); }
+    body[data-theme="night"] .selection-pin .pin-body { fill: #ff4a2e; }
+    body[data-theme="night"] .selection-pin .pin-dot { fill: #0b1220; }
     @keyframes user-pulse {
       0% { transform: scale(1); opacity: 0.8; }
       100% { transform: scale(3.2); opacity: 0; }
     }
-    body[data-theme="night"] .maplibregl-ctrl-group {
-      background: #161d27;
-      box-shadow: 0 8px 24px rgba(0,0,0,0.5), inset 0 0 0 1px rgba(255,255,255,0.06) !important;
-    }
-    body[data-theme="night"] .maplibregl-ctrl-group button:active { background: #1f2632; }
-    body[data-theme="night"] .maplibregl-ctrl-group button + button { border-top-color: #232c3a; }
-    body[data-theme="night"] .maplibregl-ctrl-icon { filter: invert(0.92); }
-    body[data-theme="night"] .maplibregl-ctrl-attrib { background: rgba(7,11,18,0.72); color: #8b95a5; }
+    body[data-theme="night"] .maplibregl-ctrl-attrib,
+    body[data-theme="night"] .maplibregl-ctrl-attrib.maplibregl-compact { background: rgba(22,29,39,0.9); color: #8b95a5; }
     body[data-theme="night"] .maplibregl-ctrl-attrib a { color: #aab4c3; }
     body[data-theme="night"] .maplibregl-ctrl-attrib-button { filter: invert(1); }
     body[data-theme="night"] .maplibregl-popup-content {
@@ -388,6 +408,10 @@ function buildMapHtml(initialTheme: MapTheme): string {
       }
     }
 
+    if (typeof maplibregl === 'undefined') {
+      // Sin red no llegó el motor del mapa: la app muestra su pantalla de error.
+      post({ type: 'fatal' });
+    }
     var CONFIG = ${config};
     var theme = '${initialTheme}';
     var styleBusy = true;
@@ -409,7 +433,7 @@ function buildMapHtml(initialTheme: MapTheme): string {
       style: CONFIG.styles[theme],
       center: [${centerLon}, ${centerLat}],
       zoom: 16.2,
-      pitch: 58,
+      pitch: 60,
       bearing: -28,
       maxPitch: 75,
       canvasContextAttributes: { antialias: true }
@@ -467,11 +491,36 @@ function buildMapHtml(initialTheme: MapTheme): string {
     veil.className = 'theme-veil';
     map.getCanvasContainer().appendChild(veil);
 
+    // Alto del cromo de la app encima del mapa (buscador arriba, sheet y barra
+    // abajo). La cámara centra lo importante en el hueco que queda libre.
     var chromeBottom = 220;
+    var chromeTop = 80;
+    var EASE = function (t) { return 1 - Math.pow(1 - t, 3); };
+    // Último encuadre pedido por la app (lugar o ruta). Si el cromo cambia de
+    // alto justo después, se vuelve a encuadrar; si la persona movió el mapa, no.
+    var lastFraming = null;
+    map.on('dragstart', function () { lastFraming = null; });
+    map.on('zoomstart', function (e) { if (e && e.originalEvent) lastFraming = null; });
+
+    function attribBottom() {
+      var node = document.querySelector('.maplibregl-ctrl-bottom-right');
+      if (node) node.style.bottom = Math.max(0, chromeBottom) + 'px';
+    }
+
+    function reframe() {
+      if (!lastFraming || Date.now() - lastFraming.at > 2500) return;
+      if (lastFraming.kind === 'place') focusCenter(lastFraming.lng, lastFraming.lat, 450);
+      else if (lastFraming.kind === 'bounds') fitRoute(lastFraming.bounds, 450);
+    }
+
     window.setChromeBottom = function (px) {
+      if (px === chromeBottom) return;
       chromeBottom = px;
-      var node = document.querySelector('.maplibregl-ctrl-bottom-left');
-      if (node) node.style.bottom = px + 'px';
+      attribBottom();
+      reframe();
+    };
+    window.setChromeTop = function (px) {
+      chromeTop = px;
     };
 
     var is3d = true;
@@ -479,9 +528,9 @@ function buildMapHtml(initialTheme: MapTheme): string {
       is3d = enabled;
       var center = map.getCenter();
       if (enabled) {
-        map.easeTo({ center: center, zoom: Math.max(map.getZoom(), 16), pitch: 60, bearing: -28, duration: 900, essential: true });
+        map.easeTo({ center: center, zoom: Math.max(map.getZoom(), 16), pitch: 60, bearing: -28, duration: 800, easing: EASE, essential: true });
       } else {
-        map.easeTo({ center: center, pitch: 0, bearing: 0, duration: 700, essential: true });
+        map.easeTo({ center: center, pitch: 0, bearing: 0, duration: 700, easing: EASE, essential: true });
       }
       post({ type: 'view-mode', mode: enabled ? '3d' : '2d' });
     }
@@ -490,14 +539,36 @@ function buildMapHtml(initialTheme: MapTheme): string {
       applyView3d(mode === '3d');
     };
 
-    window.focusPlace = function (lng, lat) {
+    function focusCenter(lng, lat, duration) {
       map.easeTo({
         center: [lng, lat],
         zoom: Math.max(map.getZoom(), 17.2),
-        offset: [0, -Math.round(chromeBottom / 3)],
-        duration: 700,
+        // Centro del hueco libre entre el buscador y el sheet.
+        offset: [0, Math.round((chromeTop - chromeBottom) / 2)],
+        duration: duration,
+        easing: EASE,
         essential: true
       });
+    }
+
+    window.focusPlace = function (lng, lat) {
+      lastFraming = { kind: 'place', lng: lng, lat: lat, at: Date.now() };
+      focusCenter(lng, lat, 700);
+    };
+
+    var selectionPin = null;
+    var PIN_SVG = '<svg viewBox="0 0 34 44"><path class="pin-body" d="M17 0C7.6 0 0 7.5 0 16.8 0 29.4 17 44 17 44s17-14.6 17-27.2C34 7.5 26.4 0 17 0z"/><circle class="pin-dot" cx="17" cy="16.5" r="6"/></svg>';
+    window.setSelectionPin = function (lng, lat) {
+      if (selectionPin) { selectionPin.remove(); selectionPin = null; }
+      if (lng == null || lat == null || !isFinite(lng) || !isFinite(lat)) return;
+      var wrap = document.createElement('div');
+      var pin = document.createElement('div');
+      pin.className = 'selection-pin drop';
+      pin.innerHTML = PIN_SVG;
+      wrap.appendChild(pin);
+      selectionPin = new maplibregl.Marker({ element: wrap, anchor: 'bottom' })
+        .setLngLat([lng, lat])
+        .addTo(map);
     };
 
     var originMarker = null;
@@ -508,23 +579,36 @@ function buildMapHtml(initialTheme: MapTheme): string {
     var selectedBuildingId = null;
     var selectedSpaceId = null;
 
+    // MapLibre posiciona el marcador con transform: la animación va en un hijo.
+    function popWrap(inner) {
+      var wrap = document.createElement('div');
+      inner.classList.add('marker-pop');
+      wrap.appendChild(inner);
+      return wrap;
+    }
+
     function makeMarkerEl(kind, letter) {
       var el = document.createElement('div');
       el.className = 'route-marker ' + kind;
       el.textContent = letter;
-      return el;
+      return popWrap(el);
     }
 
     function makeEntranceEl(label) {
       var el = document.createElement('div');
       el.className = 'entrance-marker';
       el.textContent = label;
-      return el;
+      return popWrap(el);
     }
 
     function setMarker(kind, lng, lat) {
       var existing = kind === 'origin' ? originMarker : destMarker;
-      if (existing) existing.remove();
+      if (existing) {
+        var at = existing.getLngLat();
+        // Mismo punto: se deja quieto en vez de recrearlo (sin parpadeo).
+        if (Math.abs(at.lng - lng) < 1e-7 && Math.abs(at.lat - lat) < 1e-7) return;
+        existing.remove();
+      }
       var marker = new maplibregl.Marker({ element: makeMarkerEl(kind, kind === 'origin' ? 'A' : 'B') })
         .setLngLat([lng, lat])
         .addTo(map);
@@ -601,19 +685,42 @@ function buildMapHtml(initialTheme: MapTheme): string {
       });
     };
 
+    var userTween = null;
+    function glideUser(to) {
+      if (userTween) cancelAnimationFrame(userTween);
+      var from = userMarker.getLngLat();
+      var start = performance.now();
+      function step(now) {
+        var t = Math.min(1, (now - start) / 420);
+        var k = EASE(t);
+        userMarker.setLngLat([from.lng + (to[0] - from.lng) * k, from.lat + (to[1] - from.lat) * k]);
+        userTween = t < 1 ? requestAnimationFrame(step) : null;
+      }
+      userTween = requestAnimationFrame(step);
+    }
+
     window.setUserLocation = function (lng, lat, fly) {
-      if (userMarker) { userMarker.remove(); userMarker = null; }
-      if (lng == null || lat == null || !isFinite(lng) || !isFinite(lat)) return;
-      var el = document.createElement('div');
-      el.className = 'user-marker';
-      userMarker = new maplibregl.Marker({ element: el })
-        .setLngLat([lng, lat])
-        .addTo(map);
+      if (lng == null || lat == null || !isFinite(lng) || !isFinite(lat)) {
+        if (userMarker) { userMarker.remove(); userMarker = null; }
+        return;
+      }
+      if (userMarker) {
+        glideUser([lng, lat]);
+      } else {
+        var el = document.createElement('div');
+        el.className = 'user-marker';
+        userMarker = new maplibregl.Marker({ element: popWrap(el) })
+          .setLngLat([lng, lat])
+          .addTo(map);
+      }
       if (fly) {
+        lastFraming = { kind: 'place', lng: lng, lat: lat, at: Date.now() };
         map.easeTo({
           center: [lng, lat],
           zoom: Math.max(map.getZoom(), 17.4),
+          offset: [0, Math.round((chromeTop - chromeBottom) / 2)],
           duration: 800,
+          easing: EASE,
           essential: true
         });
       }
@@ -674,7 +781,7 @@ function buildMapHtml(initialTheme: MapTheme): string {
           type: 'line',
           source: 'route',
           layout: { 'line-cap': 'round', 'line-join': 'round' },
-          paint: { 'line-color': lineColor, 'line-width': 5.5, 'line-opacity': 0.98 }
+          paint: { 'line-color': lineColor, 'line-width': 5.5, 'line-opacity': 0, 'line-opacity-transition': { duration: 320, delay: 0 } }
         });
       }
       if (walk.features.length) {
@@ -694,11 +801,17 @@ function buildMapHtml(initialTheme: MapTheme): string {
           paint: {
             'line-color': colors.routeLine,
             'line-width': 5,
-            'line-opacity': 0.98,
+            'line-opacity': 0,
+            'line-opacity-transition': { duration: 320, delay: 0 },
             'line-dasharray': [0.1, 1.9]
           }
         });
       }
+      // La ruta entra con un fundido corto en vez de aparecer de golpe.
+      requestAnimationFrame(function () {
+        if (map.getLayer('route-line')) map.setPaintProperty('route-line', 'line-opacity', 0.98);
+        if (map.getLayer('walk-line')) map.setPaintProperty('walk-line', 'line-opacity', 0.98);
+      });
     }
 
     function clearParkingMarker() {
@@ -767,29 +880,45 @@ function buildMapHtml(initialTheme: MapTheme): string {
         if (bike) el.innerHTML = BIKE_SVG;
         else if (moto) el.innerHTML = MOTO_SVG;
         else el.textContent = 'P';
-        parkingMarker = new maplibregl.Marker({ element: el, anchor: 'center' })
+        parkingMarker = new maplibregl.Marker({ element: popWrap(el), anchor: 'center' })
           .setLngLat([parking.point.longitude, parking.point.latitude])
           .addTo(map);
       }
       var bounds = flat.reduce(function (b, c) {
         return b.extend(c);
       }, new maplibregl.LngLatBounds(flat[0], flat[0]));
+      lastFraming = { kind: 'bounds', bounds: bounds, at: Date.now() };
+      fitRoute(bounds, 700);
+    };
+
+    function fitRoute(bounds, duration) {
       map.fitBounds(bounds, {
         padding: {
-          top: 96,
-          bottom: Math.min(chromeBottom + 24, Math.max(120, window.innerHeight - 220)),
+          top: chromeTop + 28,
+          bottom: Math.min(chromeBottom + 28, Math.max(120, window.innerHeight - chromeTop - 160)),
           left: 36,
           right: 72
         },
-        duration: 700,
+        duration: duration,
+        easing: EASE,
         maxZoom: 18,
         pitch: map.getPitch(),
         bearing: map.getBearing()
       });
-    };
+    }
+
+    var mapLoaded = false;
+    // Si el plano base no termina de cargar (sin red, servidor caído), se avisa.
+    var loadWatchdog = setTimeout(function () {
+      if (!mapLoaded) post({ type: 'fatal' });
+    }, 20000);
 
     map.on('error', function (e) {
-      post({ type: 'error', message: (e && e.error && e.error.message) || 'Error de mapa' });
+      var message = (e && e.error && e.error.message) || '';
+      // Un tile que falla no rompe el mapa: no se muestra a la persona.
+      if (e && (e.tile || e.sourceId === 'openmaptiles')) return;
+      if (!mapLoaded) return;
+      post({ type: 'error', message: message || 'Error de mapa' });
     });
 
     function firstSymbolLayerId() {
@@ -1028,7 +1157,7 @@ function buildMapHtml(initialTheme: MapTheme): string {
       var ctx = canvas.getContext('2d');
 
       ctx.save();
-      ctx.shadowColor = 'rgba(15, 23, 42, 0.32)';
+      ctx.shadowColor = 'rgba(17, 17, 17, 0.3)';
       ctx.shadowBlur = 16;
       ctx.shadowOffsetY = 6;
       ctx.fillStyle = '#ffffff';
@@ -1051,7 +1180,7 @@ function buildMapHtml(initialTheme: MapTheme): string {
     }
 
     function ensureMarkIcon(imageId, glyph, scale, colors) {
-      drawMarkBadge(imageId, colors ? colors[0] : '#3a9bf4', colors ? colors[1] : '#1673d6', function (ctx, cx, cy) {
+      drawMarkBadge(imageId, colors ? colors[0] : '#4a86f0', colors ? colors[1] : '#2563eb', function (ctx, cx, cy) {
         ctx.save();
         ctx.translate(cx - 12 * scale, cy - 12 * scale);
         ctx.scale(scale, scale);
@@ -1686,9 +1815,16 @@ function buildMapHtml(initialTheme: MapTheme): string {
 
       if (!cameraFitted) {
         cameraFitted = true;
+        // Vuelo de entrada mientras se funde el velo de arranque.
         map.fitBounds(
           [[${CAMPUS_BOUNDS.minLon}, ${CAMPUS_BOUNDS.minLat}], [${CAMPUS_BOUNDS.maxLon}, ${CAMPUS_BOUNDS.maxLat}]],
-          { padding: 48, pitch: 58, bearing: -28, duration: 900 }
+          {
+            padding: { top: chromeTop + 16, bottom: chromeBottom + 16, left: 28, right: 28 },
+            pitch: 60,
+            bearing: -28,
+            duration: 1200,
+            easing: EASE
+          }
         );
       }
 
@@ -1741,7 +1877,20 @@ function buildMapHtml(initialTheme: MapTheme): string {
       });
     });
 
+    // Crédito del mapa (OpenStreetMap/OpenMapTiles): la licencia exige que esté,
+    // pero puede ir plegado en la "i". MapLibre lo abre al cargar; aquí arranca
+    // cerrado y solo se despliega si la persona toca la "i".
+    function collapseAttribution() {
+      var node = document.querySelector('.maplibregl-ctrl-attrib');
+      if (node) node.classList.remove('maplibregl-compact-show');
+    }
+
     map.on('load', function () {
+      mapLoaded = true;
+      clearTimeout(loadWatchdog);
+      attribBottom();
+      collapseAttribution();
+      setTimeout(collapseAttribution, 0);
       post({ type: 'map-ready' });
     });
   </script>
@@ -1751,10 +1900,19 @@ function buildMapHtml(initialTheme: MapTheme): string {
 
 export function CampusMap() {
   const insets = useSafeAreaInsets();
-  const { height: windowHeight } = useWindowDimensions();
+  const { height: windowHeight } = useSafeAreaFrame();
   const webRef = useRef<WebView>(null);
   const searchInputRef = useRef<ComponentRef<typeof TextInput>>(null);
-  const [status, setStatus] = useState("Cargando mapa…");
+  /** Solo la carga inicial del mapa; los avisos breves van por `notify`. */
+  const [status, setStatus] = useState<string | null>("Cargando mapa…");
+  const { toast, show: notify } = useToast();
+  const [veilVisible, setVeilVisible] = useState(true);
+  const [mapFailed, setMapFailed] = useState(false);
+  const [webKey, setWebKey] = useState(0);
+  const mapReadyRef = useRef(false);
+  const [keyboardVisible, setKeyboardVisible] = useState(false);
+  const [keyboardHeight, setKeyboardHeight] = useState(0);
+  const [searchFocused, setSearchFocused] = useState(false);
   const [origin, setOrigin] = useState<LatLng | null>(null);
   const [destination, setDestination] = useState<LatLng | null>(null);
   const [originName, setOriginName] = useState<string | null>(null);
@@ -1765,9 +1923,9 @@ export function CampusMap() {
   const {
     panel: tab,
     setPanel: setTab,
-    registerSelectMapTab,
     openPlaceDetails,
-    setProfileOpen,
+    openProfile,
+    registerRouteToPlace,
   } = useMapPanel();
   const { profile } = useAuth();
   const userId = profile?.id ?? null;
@@ -1811,6 +1969,7 @@ export function CampusMap() {
   const activeSlotRef = useRef<RouteSlot>(activeSlot);
   const tabRef = useRef<MapPanel>(tab);
   const chromeBottomRef = useRef(220);
+  const chromeTopRef = useRef(80);
   const searchSlotRef = useRef<RouteSlot | null>("destination");
   const originPlaceRef = useRef<CampusDestination | null>(null);
   const destinationPlaceRef = useRef<CampusDestination | null>(null);
@@ -1933,7 +2092,15 @@ export function CampusMap() {
     [catalog],
   );
   const placeCatalog = useMemo(() => buildPlaceCatalog(destinations), [destinations]);
-  const results = useMemo(() => searchDestinations(destinations, query, 8), [destinations, query]);
+  const results = useMemo(() => searchDestinations(destinations, query, 10), [destinations, query]);
+  const { keys: recentKeys, remember: rememberRecent, clear: clearRecents } = useRecentPlaces();
+  const recents = useMemo(
+    () =>
+      recentKeys
+        .map((key) => destinations.find((item) => item.key === key))
+        .filter((item): item is CampusDestination => Boolean(item)),
+    [recentKeys, destinations],
+  );
 
   const inject = useCallback((code: string) => {
     webRef.current?.injectJavaScript(`(function(){${code}; true;})();`);
@@ -1945,9 +2112,11 @@ export function CampusMap() {
     const buildingValue = fid == null || Number.isNaN(Number(fid)) ? "null" : String(Number(fid));
     const spaceValue =
       destination?.kind === "space" && destination.spaceId ? JSON.stringify(destination.spaceId) : "null";
+    const pin = selected ? `${selected.snapped.longitude}, ${selected.snapped.latitude}` : "null, null";
     inject(
       `if (typeof window.setSelectedBuilding === 'function') window.setSelectedBuilding(${buildingValue});
-       if (typeof window.setSelectedSpace === 'function') window.setSelectedSpace(${spaceValue});`,
+       if (typeof window.setSelectedSpace === 'function') window.setSelectedSpace(${spaceValue});
+       if (typeof window.setSelectionPin === 'function') window.setSelectionPin(${pin});`,
     );
   }, [selected, inject]);
 
@@ -1973,8 +2142,6 @@ export function CampusMap() {
     if (mapTheme === webThemeRef.current) return;
     webThemeRef.current = mapTheme;
     setThemeBusy(true);
-    const label = mapTheme === "night" ? "Cambiando a noche…" : "Cambiando a día…";
-    setStatus(label);
     inject(`if (typeof window.setMapTheme === 'function') window.setMapTheme('${mapTheme}');`);
   }, [mapLoaded, mapTheme, initialTheme, inject]);
 
@@ -2071,7 +2238,6 @@ export function CampusMap() {
         setRoute(null);
         setRouteError(null);
         setRouting(false);
-        setStatus("");
         syncMarkers(from, to);
         clearRouteLine();
         return;
@@ -2089,15 +2255,6 @@ export function CampusMap() {
       setRouting(true);
       setRouteError(null);
       setRouteIsolated(false);
-      setStatus(
-        profile === "driving-car"
-          ? "Calculando ruta en carro…"
-          : profile === "cycling-regular"
-            ? "Calculando ruta en bici…"
-            : profile === "driving-motorcycle"
-              ? "Calculando ruta en moto…"
-              : "Calculando ruta a pie…",
-      );
 
       try {
         const result = await routeHybrid(from, to, profile, walkCost ?? "short");
@@ -2114,12 +2271,7 @@ export function CampusMap() {
         setRouteError(null);
         paintRoute(painted);
         if (result.entrance && result.mode !== "campus") {
-          setStatus(`Vía ${result.entrance.street}`);
-          setTimeout(() => {
-            setStatus((prev) => (prev.startsWith("Vía ") ? "" : prev));
-          }, 2800);
-        } else {
-          setStatus("");
+          notify(`Entrada por la ${result.entrance.street}`, "info");
         }
       } catch (error) {
         if (requestId !== routeRequestRef.current) return;
@@ -2132,12 +2284,11 @@ export function CampusMap() {
           : raw;
         setRouteIsolated(error instanceof ClosureIsolationError);
         setRouteError(error instanceof ClosureIsolationError ? null : message);
-        setStatus("");
       } finally {
         if (requestId === routeRequestRef.current) setRouting(false);
       }
     },
-    [syncMarkers, paintRoute, clearRouteLine, mapTheme],
+    [syncMarkers, paintRoute, clearRouteLine, mapTheme, notify],
   );
 
   const impactAppliedRef = useRef(effectiveImpact);
@@ -2162,7 +2313,6 @@ export function CampusMap() {
       setRoute(null);
       setRouteError(null);
       setRouting(false);
-      setStatus("");
     } else if (campusWalk && mapTheme === "day" && origin && destination) {
       setNightChoiceOpen(false);
       setDayRecalc({ from: origin, to: destination });
@@ -2275,7 +2425,6 @@ export function CampusMap() {
 
       setRoute(result);
       setRouteError(null);
-      setStatus("");
       const payload = JSON.stringify({
         coordinates: result.coordinates,
         stops: labeled.map((stop) => ({
@@ -2320,11 +2469,8 @@ export function CampusMap() {
   const reportUnreachableSpace = useCallback(() => {
     const message = "Este espacio todavía no está conectado a los caminos";
     setRouteError(message);
-    setStatus(message);
-    setTimeout(() => {
-      setStatus((prev) => (prev === message ? "" : prev));
-    }, 2800);
-  }, []);
+    notify(message, "error");
+  }, [notify]);
 
   const assignPoint = useCallback(
     (
@@ -2471,6 +2617,7 @@ export function CampusMap() {
   const chooseSearchResult = useCallback(
     (place: CampusDestination) => {
       Keyboard.dismiss();
+      rememberRecent(place.key);
       const slot = searchSlotRef.current ?? "destination";
       if (place.kind === "space" && !place.reachable) {
         showPlace(place);
@@ -2482,7 +2629,7 @@ export function CampusMap() {
       assignPoint(slot, place.point, place);
       focusPlace(pointForDestination(place, toward));
     },
-    [assignPoint, focusPlace, origin, destination, showPlace, reportUnreachableSpace],
+    [assignPoint, focusPlace, origin, destination, showPlace, reportUnreachableSpace, rememberRecent],
   );
 
   const pickSlot = useCallback((slot: RouteSlot) => {
@@ -2503,13 +2650,17 @@ export function CampusMap() {
   const locateMe = useCallback(async () => {
     if (locating || routing) return;
     setLocating(true);
-    setStatus("Buscando tu ubicación…");
     setMockLocationActive(false);
     setAssistantError(null);
     try {
       const { status: permission } = await Location.requestForegroundPermissionsAsync();
       if (permission !== "granted") {
-        setStatus("Permiso de ubicación denegado");
+        notify("Activa el permiso de ubicación para situarte", "error", {
+          actionLabel: "Ajustes",
+          onAction: () => {
+            void Linking.openSettings();
+          },
+        });
         return;
       }
 
@@ -2539,7 +2690,6 @@ export function CampusMap() {
       const pending = pendingPresetRef.current;
       if (pending && !outside) {
         runPreset(pending, point, "Mi ubicación");
-        setStatus("");
         return;
       }
 
@@ -2558,30 +2708,13 @@ export function CampusMap() {
       clearRouteLine();
       syncMarkers(point, destination);
 
-      if (outside) {
-        setStatus("Ubicación lista · elige un destino");
-      } else {
-        setStatus("Ubicación en el campus · elige destino");
-      }
+      notify(outside ? "Estás fuera del campus · elige un destino" : "Te ubicamos en el campus · elige destino", "success");
     } catch {
-      setStatus("No se pudo obtener tu ubicación");
+      notify("No se pudo obtener tu ubicación", "error");
     } finally {
       setLocating(false);
-      setTimeout(() => {
-        setStatus((prev) => {
-          if (
-            prev.startsWith("Ubicación") ||
-            prev === "Permiso de ubicación denegado" ||
-            prev === "No se pudo obtener tu ubicación" ||
-            prev === "Buscando tu ubicación…"
-          ) {
-            return "";
-          }
-          return prev;
-        });
-      }, 3200);
     }
-  }, [locating, routing, inject, destination, syncMarkers, clearRouteLine, runPreset, runRoute]);
+  }, [locating, routing, inject, destination, syncMarkers, clearRouteLine, runPreset, runRoute, notify]);
 
   const toggleMockLocation = useCallback(() => {
     if (routing || assistantLoading) return;
@@ -2606,10 +2739,7 @@ export function CampusMap() {
         activeSlotRef.current = "origin";
         setActiveSlot("origin");
       }
-      setStatus("Ubicación de prueba desactivada");
-      setTimeout(() => {
-        setStatus((prev) => (prev === "Ubicación de prueba desactivada" ? "" : prev));
-      }, 2200);
+      notify("Ubicación de prueba desactivada", "info");
       return;
     }
 
@@ -2636,13 +2766,9 @@ export function CampusMap() {
         window.setUserLocation(${point.longitude}, ${point.latitude}, true);
       }
     `);
-    setStatus("Ubicación de prueba en campus · elige destino");
-    setTimeout(() => {
-      setStatus((prev) =>
-        prev.startsWith("Ubicación de prueba") ? "" : prev,
-      );
-    }, 2800);
+    notify("Ubicación de prueba en el campus · elige destino", "success");
   }, [
+    notify,
     routing,
     assistantLoading,
     mockLocationActive,
@@ -2657,10 +2783,7 @@ export function CampusMap() {
   const placeTestLocation = useCallback(
     (raw: LatLng) => {
       if (POSITION_MODE !== "simulated") {
-        setStatus("La ubicación de prueba no está disponible en modo GPS");
-        setTimeout(() => {
-          setStatus((prev) => (prev.startsWith("La ubicación de prueba") ? "" : prev));
-        }, 2600);
+        notify("La ubicación de prueba no está disponible en modo GPS", "error");
         return;
       }
       const point = snapCampusPoint(raw);
@@ -2672,12 +2795,10 @@ export function CampusMap() {
           window.setUserLocation(${point.longitude}, ${point.latitude}, false);
         }
       `);
-      setStatus("Ubicación de prueba fijada aquí");
-      setTimeout(() => {
-        setStatus((prev) => (prev === "Ubicación de prueba fijada aquí" ? "" : prev));
-      }, 2600);
+      hapticLongPress();
+      notify("Ubicación de prueba fijada aquí", "success");
     },
-    [inject],
+    [inject, notify],
   );
 
   const closeAssistant = useCallback(() => {
@@ -2698,7 +2819,6 @@ export function CampusMap() {
     setAssistantLoading(true);
     setAssistantError(null);
     setRouteError(null);
-    setStatus("Interpretando pedido…");
     Keyboard.dismiss();
 
     try {
@@ -2707,7 +2827,6 @@ export function CampusMap() {
 
       if (intent.clarification && !intent.destinationPlaceId && !intent.destinationSpaceKind) {
         setAssistantError(intent.clarification);
-        setStatus("");
         return;
       }
 
@@ -2717,14 +2836,12 @@ export function CampusMap() {
           intent.clarification ??
             "No reconocí el destino. Prueba con un código, un nombre o un espacio (ej: B13 o P9).",
         );
-        setStatus("");
         return;
       }
 
       const originPlace = findDestination(destinations, intent.originPlaceId);
       if (originPlace?.kind === "space" && !originPlace.reachable) {
         setAssistantError("Este espacio todavía no está conectado a los caminos");
-        setStatus("");
         return;
       }
 
@@ -2743,9 +2860,8 @@ export function CampusMap() {
 
       if (!nextOrigin) {
         setAssistantError(
-          "Indica el origen (ej: desde E19 al P9) o activa «Ubicación de prueba» abajo.",
+          "Dime desde dónde sales (ej.: desde E19 al P9) o activa la ubicación de prueba.",
         );
-        setStatus("");
         return;
       }
 
@@ -2757,7 +2873,6 @@ export function CampusMap() {
           setAssistantError(
             `No hay un ${spaceKindLabel(intent.destinationSpaceKind).toLowerCase()} conectado a los caminos desde aquí`,
           );
-          setStatus("");
           return;
         }
       }
@@ -2767,13 +2882,11 @@ export function CampusMap() {
           intent.clarification ??
             "No reconocí el destino. Prueba con un código, un nombre o un espacio (ej: B13 o P9).",
         );
-        setStatus("");
         return;
       }
 
       if (destinationPlace.kind === "space" && !destinationPlace.reachable) {
         setAssistantError("Este espacio todavía no está conectado a los caminos");
-        setStatus("");
         return;
       }
 
@@ -2781,7 +2894,6 @@ export function CampusMap() {
         setAssistantError(
           "Por ahora el asistente solo arma rutas dentro del campus.",
         );
-        setStatus("");
         return;
       }
 
@@ -2809,7 +2921,6 @@ export function CampusMap() {
       setTab("map");
       activeSlotRef.current = "destination";
       setActiveSlot("destination");
-      setStatus("");
       await runRoute(from, to, streetProfileRef.current);
     } catch (error) {
       if (requestId !== assistantRequestRef.current) return;
@@ -2820,7 +2931,6 @@ export function CampusMap() {
             ? error.message
             : "No se pudo interpretar el pedido";
       setAssistantError(message);
-      setStatus("");
     } finally {
       if (requestId === assistantRequestRef.current) {
         setAssistantLoading(false);
@@ -2843,11 +2953,8 @@ export function CampusMap() {
   const startReport = useCallback(() => {
     setThemeMenuOpen(false);
     if (!userId) {
-      setStatus("Inicia sesión para reportar una vía cerrada");
-      setTimeout(() => {
-        setStatus((prev) => (prev.startsWith("Inicia sesión para reportar") ? "" : prev));
-      }, 2800);
-      setProfileOpen(true);
+      notify("Inicia sesión para reportar una vía cerrada", "info");
+      openProfile();
       return;
     }
     Keyboard.dismiss();
@@ -2856,7 +2963,7 @@ export function CampusMap() {
     setDraftKeys([]);
     setReportHint(null);
     setReportMode(true);
-  }, [userId, setProfileOpen, setTab]);
+  }, [userId, openProfile, setTab, notify]);
 
   const cancelReport = useCallback(() => {
     setReportMode(false);
@@ -3046,14 +3153,20 @@ export function CampusMap() {
           closureId?: number | null;
         };
         if (data.type === "map-ready") {
+          mapReadyRef.current = true;
           setStatus("Preparando campus…");
           setMapLoaded(true);
+          // El cromo va antes que las capas: el primer encuadre ya lo respeta.
+          inject(
+            `if (typeof window.setChromeTop === 'function') window.setChromeTop(${Math.round(chromeTopRef.current)});
+             if (typeof window.setChromeBottom === 'function') window.setChromeBottom(${Math.round(chromeBottomRef.current)});`,
+          );
           injectLayers();
         } else if (data.type === "theme-ready") {
           setThemeBusy(false);
-          setStatus((prev) => (prev.startsWith("Cambiando a ") ? "" : prev));
         } else if (data.type === "ready") {
-          setStatus("");
+          setStatus(null);
+          setVeilVisible(false);
           inject(
             `if (typeof window.setChromeBottom === 'function') window.setChromeBottom(${Math.round(chromeBottomRef.current)});`,
           );
@@ -3087,14 +3200,22 @@ export function CampusMap() {
             if (slot) {
               assignPoint(slot, point, target);
             } else if (target) {
+              hapticSelect();
               showPlace(target);
               setTab("map");
             } else {
               setSelected(null);
             }
           }
+        } else if (data.type === "fatal") {
+          setStatus(null);
+          setMapFailed(true);
+          setVeilVisible(false);
         } else if (data.type === "error") {
-          setStatus(data.message || "Error al cargar capas");
+          // Los errores crudos del mapa no se muestran; solo si falla algo del campus.
+          if (data.message && /campus|capa|layer|source|style/i.test(data.message)) {
+            notify("Algunas capas del campus no cargaron", "error");
+          }
         }
       } catch {
         // ignore
@@ -3110,6 +3231,7 @@ export function CampusMap() {
       reportMode,
       toggleDraftSegment,
       placeTestLocation,
+      notify,
     ],
   );
 
@@ -3171,7 +3293,115 @@ export function CampusMap() {
     setTab(next);
   }, [reportMode, tab, selected, inTrip, closeAssistant, clearRouteUi, setTab]);
 
-  useEffect(() => registerSelectMapTab(changeTab), [registerSelectMapTab, changeTab]);
+  /** Desde la ficha: «Cómo llegar» vuelve al mapa y arma la ruta hacia ese lugar. */
+  const routeToPlaceCode = useCallback(
+    (code: string) => {
+      const place = findDestinationByPlaceId(destinations, code);
+      if (!place) return;
+      Keyboard.dismiss();
+      setQuery("");
+      setTab("map");
+      if (place.kind === "space" && !place.reachable) {
+        showPlace(place);
+        reportUnreachableSpace();
+        return;
+      }
+      assignPoint("destination", place.point, place);
+      focusPlace(pointForDestination(place, origin));
+    },
+    [destinations, origin, assignPoint, focusPlace, showPlace, reportUnreachableSpace, setTab],
+  );
+
+  useEffect(() => registerRouteToPlace(routeToPlaceCode), [registerRouteToPlace, routeToPlaceCode]);
+
+  useEffect(() => {
+    const showEvent = Platform.OS === "ios" ? "keyboardWillShow" : "keyboardDidShow";
+    const hideEvent = Platform.OS === "ios" ? "keyboardWillHide" : "keyboardDidHide";
+    const onShow = Keyboard.addListener(showEvent, (event) => {
+      setKeyboardVisible(true);
+      setKeyboardHeight(event.endCoordinates.height);
+    });
+    const onHide = Keyboard.addListener(hideEvent, () => {
+      setKeyboardVisible(false);
+      setKeyboardHeight(0);
+    });
+    return () => {
+      onShow.remove();
+      onHide.remove();
+    };
+  }, []);
+
+  /**
+   * Atrás de Android: cada pulsación deshace un nivel, del más reciente al más
+   * general. Solo escucha mientras el mapa está enfocado, para no quitarle el
+   * atrás a la ficha o al perfil que están encima.
+   */
+  const handleBack = useCallback(() => {
+    if (themeMenuOpen) {
+      setThemeMenuOpen(false);
+      return true;
+    }
+    if (searchInputRef.current?.isFocused()) {
+      searchInputRef.current.blur();
+      return true;
+    }
+    if (query) {
+      setQuery("");
+      return true;
+    }
+    if (reportMode) {
+      cancelReport();
+      return true;
+    }
+    if (tab !== "map") {
+      if (tab === "assistant") {
+        if (!assistantLoading) closeAssistant();
+      } else {
+        setTab("map");
+      }
+      return true;
+    }
+    if (selected) {
+      setSelected(null);
+      return true;
+    }
+    if (pickingSlot && origin && destination) {
+      setPickingSlot(null);
+      return true;
+    }
+    if (inTrip) {
+      clearRouteUi();
+      return true;
+    }
+    return false;
+  }, [
+    themeMenuOpen,
+    query,
+    reportMode,
+    cancelReport,
+    tab,
+    assistantLoading,
+    closeAssistant,
+    setTab,
+    selected,
+    pickingSlot,
+    origin,
+    destination,
+    inTrip,
+    clearRouteUi,
+  ]);
+  const backRef = useRef(handleBack);
+  useEffect(() => {
+    backRef.current = handleBack;
+  }, [handleBack]);
+
+  useFocusEffect(
+    useCallback(() => {
+      if (Platform.OS !== "android") return;
+      const subscription = BackHandler.addEventListener("hardwareBackPress", () => backRef.current());
+      return () => subscription.remove();
+    }, []),
+  );
 
   const searchSlot: RouteSlot | null = !inTrip
     ? "destination"
@@ -3207,7 +3437,7 @@ export function CampusMap() {
   const toursActive = tab === "tours";
   const reportsActive = tab === "reports";
   const assistantActive = tab === "assistant";
-  const routeActive = tab === "map" && !placePreview && inTrip;
+  const routeActive = tab === "map" && !placePreview && inTrip && !reportMode;
   const anySheetActive = exploreActive || toursActive || reportsActive || assistantActive || routeActive;
   const exploreSheet = useSheetPresence(exploreActive);
   const toursSheet = useSheetPresence(toursActive);
@@ -3216,11 +3446,58 @@ export function CampusMap() {
   const routeSheet = useSheetPresence(routeActive);
   const shownPlace = placePreview ?? (exploreSheet.mounted ? lastPlacePreview.current : null);
 
-  const tabBarHeight = homeTabBarHeight(insets.bottom);
-  const headerBlock = insets.top + (showSearch ? 72 : 16);
-  const sheetMaxHeight = Math.max(260, windowHeight - headerBlock - tabBarHeight - 72);
-  const chromeBottom = reportMode ? reportPanelHeight : panelHeight;
+  // Geometría del cromo flotante: los sheets se apoyan sobre la barra de
+  // pestañas; si la barra se esconde (modo reporte, teclado) bajan hasta el borde.
+  const chromeHidden = reportMode || keyboardVisible;
+  const sheetBottom = (chromeHidden ? tabBarBottom(insets) : floatingTabBarZone(insets)) + SHEET_GAP;
+  const headerBlock = insets.top + (showSearch ? 8 + MAP_HEADER_HEIGHT + 12 : 16);
+  const sheetMaxHeight = Math.max(260, windowHeight - headerBlock - sheetBottom - 12);
+  const compactSheetMax = Math.min(sheetMaxHeight, Math.round(windowHeight * 0.5));
+  // En Android (borde a borde) la ventana no se encoge con el teclado: el
+  // asistente se apoya a mano justo encima de él. En iOS lo hace su
+  // KeyboardAvoidingView.
+  const assistantOverKeyboard = Platform.OS === "android" && keyboardHeight > 0;
+  const assistantBottom = assistantOverKeyboard ? keyboardHeight + SHEET_GAP : sheetBottom;
+  const assistantMax = assistantOverKeyboard
+    ? Math.max(220, windowHeight - insets.top - 16 - assistantBottom)
+    : Math.min(440, sheetMaxHeight);
+  const tallSheetMax = Math.min(sheetMaxHeight, Math.round(windowHeight * 0.7));
+  const chromeBottom = reportMode
+    ? reportPanelHeight
+    : panelHeight > 0
+      ? sheetBottom + panelHeight
+      : chromeHidden
+        ? insets.bottom
+        : floatingTabBarZone(insets);
   chromeBottomRef.current = chromeBottom;
+  const toastTop = reportMode ? insets.top + 74 : insets.top + 8 + MAP_HEADER_HEIGHT + 10;
+  const shownToast =
+    toast ?? (status && !veilVisible && !mapFailed ? { id: -1, kind: "loading" as const, text: status } : null);
+
+  const hideVeil = useCallback(() => setVeilVisible(false), []);
+  const [veilMounted, setVeilMounted] = useState(true);
+  const unmountVeil = useCallback(() => setVeilMounted(false), []);
+  useEffect(() => {
+    // Respaldo: si el mapa tarda, el velo se va igual y queda el aviso de carga.
+    const timer = setTimeout(hideVeil, 8000);
+    return () => clearTimeout(timer);
+  }, [hideVeil]);
+
+  const retryMap = useCallback(() => {
+    mapReadyRef.current = false;
+    setMapFailed(false);
+    setMapLoaded(false);
+    webThemeRef.current = null;
+    setStatus("Cargando mapa…");
+    setWebKey((key) => key + 1);
+  }, []);
+
+  const nightChrome = mapTheme === "night";
+
+  useEffect(() => {
+    chromeTopRef.current = headerBlock;
+    inject(`if (typeof window.setChromeTop === 'function') window.setChromeTop(${Math.round(headerBlock)});`);
+  }, [headerBlock, inject]);
 
   useEffect(() => {
     inject(
@@ -3229,15 +3506,23 @@ export function CampusMap() {
   }, [chromeBottom, inject]);
 
   return (
-    <View className="flex-1 bg-[#dbe4ee] dark:bg-[#070b12]">
+    <View className="flex-1 bg-backdrop">
+      <StatusBar style={veilMounted || nightChrome ? "light" : "dark"} animated />
       {html ? (
         <UniWebView
+          key={`map-${webKey}`}
           ref={webRef}
           originWhitelist={["*"]}
           source={{ html }}
-          className="z-0 flex-1 bg-[#dbe4ee] dark:bg-[#070b12]"
+          className="z-0 flex-1 bg-backdrop"
           onMessage={onMessage}
-          onError={() => setStatus("No se pudo cargar el mapa (revisa internet)")}
+          onError={() => {
+            setStatus(null);
+            setMapFailed(true);
+            setVeilVisible(false);
+          }}
+          onRenderProcessGone={retryMap}
+          onContentProcessDidTerminate={retryMap}
           javaScriptEnabled
           domStorageEnabled
           setSupportMultipleWindows={false}
@@ -3253,8 +3538,13 @@ export function CampusMap() {
       {reportMode ? null : (
         <MapHeader
           topInset={insets.top}
-          status={status}
           showSearch={showSearch}
+          accountName={profile ? (profile.fullName ?? profile.email ?? "Tu cuenta") : null}
+          accountAvatar={profile?.avatarUrl ?? null}
+          onOpenProfile={openProfile}
+          onFocusChange={setSearchFocused}
+          recents={recents}
+          onClearRecents={clearRecents}
           query={query}
           onQueryChange={setQuery}
           results={results}
@@ -3264,17 +3554,7 @@ export function CampusMap() {
         />
       )}
 
-      {reportMode && status ? (
-        <View
-          className="absolute left-0 right-0 z-40 items-center"
-          style={{ top: insets.top + 66 }}
-          pointerEvents="none"
-        >
-          <View className="flex-row items-center rounded-full bg-white/95 px-3 py-2 shadow-[0_6px_16px_rgba(17,17,17,0.1)] dark:bg-[#161d27]/95">
-            <Text className="text-[13px] font-semibold text-[#111111] dark:text-[#f2f4f7]">{status}</Text>
-          </View>
-        </View>
-      ) : null}
+      <ToastView toast={shownToast} top={toastTop} />
 
       {reportMode ? null : (
         <MapControls
@@ -3289,13 +3569,14 @@ export function CampusMap() {
           themeMenuOpen={themeMenuOpen}
           onThemeMenuOpenChange={setThemeMenuOpen}
           onThemeModeChange={setThemeMode}
+          hidden={showSearch && (searchFocused || query.trim().length > 0)}
         />
       )}
 
       {reportMode ? (
         <ClosureReportBar
           top={insets.top + 8}
-          bottom={12}
+          bottom={Math.max(insets.bottom, 12) + 8}
           selectedCount={draftKeys.length}
           maxSegments={CLOSURE_MAX_SEGMENTS}
           hint={reportHint}
@@ -3310,7 +3591,7 @@ export function CampusMap() {
 
       {promptClosure ? (
         <ClosurePromptCard
-          key={promptClosure.closure.id}
+          key={`prompt-${promptClosure.closure.id}`}
           bottom={chromeBottom + 12}
           closure={promptClosure.closure}
           distanceM={promptClosure.distanceM}
@@ -3324,7 +3605,7 @@ export function CampusMap() {
       ) : null}
 
       <ClosureComposer
-        key={composerKey}
+        key={`composer-${composerKey}`}
         visible={composerOpen}
         segmentCount={draftKeys.length}
         placeLabel={draftLabel}
@@ -3340,7 +3621,7 @@ export function CampusMap() {
       />
 
       <ClosureDetail
-        key={detailClosure?.id ?? "none"}
+        key={`closure-${detailClosure?.id ?? "none"}`}
         closure={detailClosure}
         myVote={detailClosure ? (myVotes.get(detailClosure.id) ?? null) : null}
         signedIn={userId != null}
@@ -3354,15 +3635,16 @@ export function CampusMap() {
         }}
         onSignIn={() => {
           setDetailId(null);
-          setProfileOpen(true);
+          // En iOS el Modal de RN tiene que terminar de cerrarse antes de abrir otra hoja.
+          setTimeout(openProfile, Platform.OS === "ios" ? 500 : 0);
         }}
         onClose={() => setDetailId(null)}
       />
 
       {exploreSheet.mounted && shownPlace ? (
         <ExploreSheet
-          bottomOffset={0}
-          maxHeight={Math.min(sheetMaxHeight, windowHeight * 0.5)}
+          bottomOffset={sheetBottom}
+          maxHeight={compactSheetMax}
           place={shownPlace}
           onClosePlace={() => setSelected(null)}
           onUsePlace={useSelected}
@@ -3379,8 +3661,8 @@ export function CampusMap() {
 
       {toursSheet.mounted ? (
         <ToursSheet
-          bottomOffset={0}
-          maxHeight={Math.min(sheetMaxHeight, windowHeight * 0.72)}
+          bottomOffset={sheetBottom}
+          maxHeight={tallSheetMax}
           onHeight={
             toursActive || (!anySheetActive && toursSheet.mounted) ? setPanelHeight : undefined
           }
@@ -3396,8 +3678,8 @@ export function CampusMap() {
 
       {reportsSheet.mounted ? (
         <ReportsSheet
-          bottomOffset={0}
-          maxHeight={Math.min(sheetMaxHeight, windowHeight * 0.72)}
+          bottomOffset={sheetBottom}
+          maxHeight={tallSheetMax}
           onHeight={
             reportsActive || (!anySheetActive && reportsSheet.mounted) ? setPanelHeight : undefined
           }
@@ -3411,17 +3693,14 @@ export function CampusMap() {
             setTab("map");
             setDetailId(closureId);
           }}
-          onSignIn={() => {
-            setTab("map");
-            setProfileOpen(true);
-          }}
+          onSignIn={openProfile}
         />
       ) : null}
 
       {assistantSheet.mounted ? (
         <AssistantSheet
-          bottomOffset={0}
-          maxHeight={Math.min(440, sheetMaxHeight)}
+          bottomOffset={assistantBottom}
+          maxHeight={assistantMax}
           prompt={assistantPrompt}
           onPromptChange={(value) => {
             setAssistantPrompt(value);
@@ -3447,8 +3726,8 @@ export function CampusMap() {
 
       {routeSheet.mounted ? (
         <RouteSheet
-          bottomOffset={0}
-          maxHeight={Math.min(sheetMaxHeight, windowHeight * 0.6)}
+          bottomOffset={sheetBottom}
+          maxHeight={tallSheetMax}
           onHeight={
             routeActive || (!anySheetActive && routeSheet.mounted) ? setPanelHeight : undefined
           }
@@ -3514,6 +3793,12 @@ export function CampusMap() {
           presetStops={preset?.stops ?? null}
         />
       ) : null}
+
+      <HomeTabs tab={tab} onSelect={changeTab} insets={insets} hidden={chromeHidden || veilMounted} />
+
+      {mapFailed ? <MapErrorState onRetry={retryMap} topInset={insets.top} /> : null}
+
+      {veilMounted ? <LaunchVeil visible={veilVisible} onHidden={unmountVeil} /> : null}
     </View>
   );
 }
