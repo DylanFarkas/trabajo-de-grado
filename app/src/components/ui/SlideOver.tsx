@@ -134,11 +134,12 @@ export function SlideOver({ children }: { children: ReactNode }) {
           <Animated.View
             collapsable={false}
             renderToHardwareTextureAndroid={moving}
-            style={[StyleSheet.absoluteFill, { backgroundColor: "#ffffff" }, panelStyle]}
+            className="bg-surface"
+            style={[StyleSheet.absoluteFill, panelStyle]}
           >
             {children}
             {/* Borde fino a la izquierda: separa la ficha del mapa sin una sombra costosa. */}
-            <View pointerEvents="none" style={styles.edge} />
+            <View pointerEvents="none" className="bg-chrome-border" style={styles.edge} />
           </Animated.View>
         </View>
       </SlideOverOpenedContext.Provider>
@@ -153,6 +154,5 @@ const styles = StyleSheet.create({
     bottom: 0,
     left: 0,
     width: StyleSheet.hairlineWidth,
-    backgroundColor: "rgba(17,17,17,0.12)",
   },
 });

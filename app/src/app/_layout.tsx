@@ -13,6 +13,7 @@ import { useEffect } from 'react';
 import { Platform } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { useUniwind } from 'uniwind';
 
 import { AuthProvider } from '@/auth';
 import { MapPanelProvider } from '@/map-panel';
@@ -61,6 +62,7 @@ const SPLASH_FALLBACK_MS = 6000;
 
 export default function RootLayout() {
   const [loaded, error] = useFonts(FONTS);
+  const { theme } = useUniwind();
 
   useEffect(() => {
     // El velo de arranque del mapa oculta el splash al montarse; esto es respaldo.
@@ -79,7 +81,13 @@ export default function RootLayout() {
       <SafeAreaProvider>
         <AuthProvider>
           <MapPanelProvider>
-            <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: '#ffffff' } }}>
+            <Stack
+              screenOptions={{
+                headerShown: false,
+                // Fondo de cada pantalla mientras entra: el mismo `surface` del tema.
+                contentStyle: { backgroundColor: theme === 'dark' ? '#131415' : '#ffffff' },
+              }}
+            >
               <Stack.Screen name="index" options={{ animation: 'none' }} />
               <Stack.Screen name="place/[code]" options={PLACE_OPTIONS} />
               <Stack.Screen name="profile" options={PROFILE_OPTIONS} />

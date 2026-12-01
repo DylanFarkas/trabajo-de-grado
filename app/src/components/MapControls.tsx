@@ -108,9 +108,9 @@ export function MapControls({
               className="h-11 items-center justify-center"
             >
               {locating ? (
-                <ActivityIndicator size="small" colorClassName="accent-route" />
+                <ActivityIndicator size="small" colorClassName="accent-ink" />
               ) : (
-                <Icon name="near-me" size={20} colorClassName="accent-route" />
+                <Icon name="near-me" size={20} colorClassName="accent-ink" />
               )}
             </PressableScale>
             <Divider />
@@ -153,7 +153,7 @@ export function MapControls({
                     name={night ? "dark-mode" : "light-mode"}
                     size={20}
                     filled={night}
-                    colorClassName="accent-ink dark:accent-warning"
+                    colorClassName="accent-ink"
                   />
                   {themeMode === "auto" ? (
                     <View className="absolute -bottom-1 -right-1.5 size-3.5 items-center justify-center rounded-full border-[1.5px] border-chrome bg-ink">

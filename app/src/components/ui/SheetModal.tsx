@@ -2,12 +2,13 @@ import { StatusBar } from "expo-status-bar";
 import type { ReactNode } from "react";
 import { Modal, Platform, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { ScopedTheme } from "uniwind";
+import { useUniwind } from "uniwind";
 
 /**
  * Modal de tarea (aportar, reportar, ver un cierre). En iOS es una hoja nativa
  * (`pageSheet`); en Android, pantalla completa borde a borde con la barra de
- * estado transparente y los márgenes seguros aplicados a mano.
+ * estado transparente y los márgenes seguros aplicados a mano. Sigue el tema
+ * del mapa (claro de día, oscuro de noche).
  */
 export function SheetModal({
   visible,
@@ -22,6 +23,7 @@ export function SheetModal({
   children: ReactNode;
 }) {
   const insets = useSafeAreaInsets();
+  const { theme } = useUniwind();
   const android = Platform.OS === "android";
 
   return (
@@ -34,15 +36,13 @@ export function SheetModal({
       statusBarTranslucent={android}
       navigationBarTranslucent={android}
     >
-      <ScopedTheme theme="light">
-        {android && visible ? <StatusBar style="dark" /> : null}
-        <View
-          className="flex-1 bg-surface"
-          style={android ? { paddingTop: insets.top, paddingBottom: insets.bottom } : undefined}
-        >
-          {children}
-        </View>
-      </ScopedTheme>
+      {android && visible ? <StatusBar style={theme === "dark" ? "light" : "dark"} /> : null}
+      <View
+        className="flex-1 bg-surface"
+        style={android ? { paddingTop: insets.top, paddingBottom: insets.bottom } : undefined}
+      >
+        {children}
+      </View>
     </Modal>
   );
 }

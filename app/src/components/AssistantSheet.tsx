@@ -194,7 +194,7 @@ export function AssistantSheet({
 
         {onToggleMockLocation ? (
           <View className="mb-1 flex-row items-center bg-grouped px-4 py-3" style={{ borderRadius: 20, ...CONTINUOUS }}>
-            <Icon name="place" size={20} colorClassName={mockLocationActive ? "accent-route" : "accent-ink-2"} />
+            <Icon name="place" size={20} colorClassName={mockLocationActive ? "accent-ink" : "accent-muted"} />
             <View className="ml-3 min-w-0 flex-1 pr-3">
               <Text className={`${T.calloutStrong} text-ink`}>Ubicación de prueba</Text>
               <Text className={`${T.caption} mt-0.5 text-muted`}>

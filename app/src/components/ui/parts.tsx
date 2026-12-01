@@ -322,7 +322,7 @@ export function SuccessState({ title, text, children }: { title: string; text: s
         className="size-24 items-center justify-center rounded-full bg-success-wash"
       >
         <View className="size-16 items-center justify-center rounded-full bg-success">
-          <Icon name="check" size={34} colorClassName="accent-white" weight="bold" />
+          <Icon name="check" size={34} colorClassName="accent-on-ink" weight="bold" />
         </View>
       </Animated.View>
       <Text className={`${T.largeTitle} mt-6 text-center text-ink`}>{title}</Text>

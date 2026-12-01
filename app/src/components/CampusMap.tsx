@@ -268,14 +268,14 @@ function buildMapHtml(initialTheme: MapTheme): string {
     html[data-theme="night"] { background: ${MAP_BACKDROP.night}; }
     #map { background: transparent; }
     body[data-theme="night"] {
-      background: linear-gradient(180deg, #03060c 0%, #0a1426 20%, #17223b 32%, ${MAP_BACKDROP.night} 46%);
+      background: linear-gradient(180deg, #0b0b0c 0%, #101112 22%, #18191b 34%, ${MAP_BACKDROP.night} 46%);
     }
     .night-vignette, .theme-veil {
       position: absolute; inset: 0; pointer-events: none; opacity: 0;
     }
     .night-vignette {
       transition: opacity 0.5s ease;
-      background: radial-gradient(ellipse at 50% 58%, transparent 52%, rgba(3,5,10,0.55) 100%);
+      background: radial-gradient(ellipse at 50% 58%, transparent 52%, rgba(6,6,7,0.55) 100%);
     }
     body[data-theme="night"] .night-vignette { opacity: 1; }
     .theme-veil { transition: opacity 0.45s ease; }
@@ -350,12 +350,12 @@ function buildMapHtml(initialTheme: MapTheme): string {
     }
 
     body[data-theme="night"] .route-marker {
-      border-color: #0b1220;
-      box-shadow: 0 0 0 1.5px rgba(226,232,240,0.35), 0 8px 18px rgba(0,0,0,0.55);
+      border-color: #131415;
+      box-shadow: 0 0 0 1.5px rgba(242,242,243,0.3), 0 8px 18px rgba(0,0,0,0.55);
     }
     body[data-theme="night"] .route-marker.origin,
     body[data-theme="night"] .route-marker.stop,
-    body[data-theme="night"] .entrance-marker { background: #eef2f7; color: #0b1220; }
+    body[data-theme="night"] .entrance-marker { background: #f2f2f3; color: #131415; }
     body[data-theme="night"] .route-marker.dest,
     body[data-theme="night"] .route-marker.stop-last {
       background: #ff4a2e; color: #ffffff;
@@ -368,35 +368,35 @@ function buildMapHtml(initialTheme: MapTheme): string {
       background: #fb923c; color: #431407;
     }
     body[data-theme="night"] .route-marker.parking.moto {
-      background: #94a3b8; color: #0f172a;
+      background: #94a3b8; color: #131415;
     }
     body[data-theme="night"] .entrance-marker {
-      border-color: #0b1220;
-      box-shadow: 0 0 0 1.5px rgba(226,232,240,0.35), 0 8px 16px rgba(0,0,0,0.55);
+      border-color: #131415;
+      box-shadow: 0 0 0 1.5px rgba(242,242,243,0.3), 0 8px 16px rgba(0,0,0,0.55);
     }
     body[data-theme="night"] .user-marker {
-      background: #60a5fa; border-color: #0b1220;
+      background: #60a5fa; border-color: #131415;
       box-shadow: 0 0 0 6px rgba(96,165,250,0.22), 0 0 22px rgba(96,165,250,0.6);
     }
     body[data-theme="night"] .user-marker::after { border-color: rgba(96,165,250,0.7); }
     body[data-theme="night"] .selection-pin .pin-body { fill: #ff4a2e; }
-    body[data-theme="night"] .selection-pin .pin-dot { fill: #0b1220; }
+    body[data-theme="night"] .selection-pin .pin-dot { fill: #131415; }
     @keyframes user-pulse {
       0% { transform: scale(1); opacity: 0.8; }
       100% { transform: scale(3.2); opacity: 0; }
     }
     body[data-theme="night"] .maplibregl-ctrl-attrib,
-    body[data-theme="night"] .maplibregl-ctrl-attrib.maplibregl-compact { background: rgba(22,29,39,0.9); color: #8b95a5; }
-    body[data-theme="night"] .maplibregl-ctrl-attrib a { color: #aab4c3; }
+    body[data-theme="night"] .maplibregl-ctrl-attrib.maplibregl-compact { background: rgba(28,29,31,0.92); color: #9b9ca1; }
+    body[data-theme="night"] .maplibregl-ctrl-attrib a { color: #b4b5b9; }
     body[data-theme="night"] .maplibregl-ctrl-attrib-button { filter: invert(1); }
     body[data-theme="night"] .maplibregl-popup-content {
-      background: #141b25; color: #eef2f7; box-shadow: 0 10px 24px rgba(0,0,0,0.5);
+      background: #1c1d1f; color: #f2f2f3; box-shadow: 0 10px 24px rgba(0,0,0,0.5);
     }
-    body[data-theme="night"] .maplibregl-popup-anchor-bottom .maplibregl-popup-tip { border-top-color: #141b25; }
-    body[data-theme="night"] .maplibregl-popup-anchor-top .maplibregl-popup-tip { border-bottom-color: #141b25; }
-    body[data-theme="night"] .maplibregl-popup-anchor-left .maplibregl-popup-tip { border-right-color: #141b25; }
-    body[data-theme="night"] .maplibregl-popup-anchor-right .maplibregl-popup-tip { border-left-color: #141b25; }
-    body[data-theme="night"] .maplibregl-popup-close-button { color: #aab4c3; }
+    body[data-theme="night"] .maplibregl-popup-anchor-bottom .maplibregl-popup-tip { border-top-color: #1c1d1f; }
+    body[data-theme="night"] .maplibregl-popup-anchor-top .maplibregl-popup-tip { border-bottom-color: #1c1d1f; }
+    body[data-theme="night"] .maplibregl-popup-anchor-left .maplibregl-popup-tip { border-right-color: #1c1d1f; }
+    body[data-theme="night"] .maplibregl-popup-anchor-right .maplibregl-popup-tip { border-left-color: #1c1d1f; }
+    body[data-theme="night"] .maplibregl-popup-close-button { color: #b4b5b9; }
   </style>
 </head>
 <body data-theme="${initialTheme}">

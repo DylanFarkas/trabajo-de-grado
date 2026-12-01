@@ -1,13 +1,14 @@
 import { useLocalSearchParams } from "expo-router";
 import { StatusBar } from "expo-status-bar";
-import { ScopedTheme } from "uniwind";
+import { useUniwind } from "uniwind";
 
 import { PlaceDetailsScreen } from "@/components/PlaceDetailsScreen";
 import { SlideOver } from "@/components/ui/SlideOver";
 import { getPlaceDetails, type PlaceDetailsTarget } from "@/map-panel";
 
-/** Ficha de un lugar. Llega desde el mapa con los datos en el contexto. */
+/** Ficha de un lugar. Sigue el tema del mapa: de noche es oscura. */
 export default function PlaceRoute() {
+  const { theme } = useUniwind();
   const { code } = useLocalSearchParams<{ code: string }>();
   const placeDetails = getPlaceDetails();
 
@@ -19,11 +20,11 @@ export default function PlaceRoute() {
       : { code: String(code ?? ""), title: String(code ?? "Lugar"), subtitle: null, categories: [], description: null, official: null };
 
   return (
-    <ScopedTheme theme="light">
-      <StatusBar style="dark" />
+    <>
+      <StatusBar style={theme === "dark" ? "light" : "dark"} />
       <SlideOver>
         <PlaceDetailsScreen key={target.code} target={target} />
       </SlideOver>
-    </ScopedTheme>
+    </>
   );
 }

@@ -72,50 +72,54 @@
       --color-elev-up: rgba(17, 17, 17, 0.06);
     }
     @variant dark {
-      --color-ink: #f2f4f7;
-      --color-ink-2: #c5ccd6;
-      --color-muted: #8b95a5;
-      --color-faint: #5f6978;
-      --color-on-ink: #0b0f16;
+      /*
+       * Noche neutra alrededor de #131415 (sin tinte azul). Las superficies
+       * suben de tono con la elevación: fondo → tarjeta → relleno → control.
+       */
+      --color-ink: #f2f2f3;
+      --color-ink-2: #c8c9cc;
+      --color-muted: #9b9ca1;
+      --color-faint: #5e5f64;
+      --color-on-ink: #131415;
 
-      --color-surface: #10151d;
-      --color-elevated: #161d27;
-      --color-grouped: #18202a;
-      --color-fill: #1f2632;
-      --color-fill-strong: #2a3342;
-      --color-hairline: #232c3a;
-      --color-handle: #3a4352;
-      --color-thumb: #2a3342;
+      --color-surface: #131415;
+      --color-elevated: #1c1d1f;
+      --color-grouped: #1c1d1f;
+      --color-fill: #26272a;
+      --color-fill-strong: #313236;
+      --color-hairline: #2a2b2e;
+      --color-handle: #46474b;
+      --color-thumb: #3a3b3f;
 
-      --color-chrome: #161d27;
-      --color-chrome-border: rgba(255, 255, 255, 0.07);
-      --color-backdrop: #070b12;
-      --color-scrim: rgba(0, 0, 0, 0.5);
+      --color-chrome: #1c1d1f;
+      --color-chrome-border: rgba(255, 255, 255, 0.08);
+      --color-backdrop: #131415;
+      --color-scrim: rgba(0, 0, 0, 0.55);
 
       --color-brand: #ff4a2e;
       --color-brand-ink: #ff8a78;
-      --color-brand-wash: #2a1714;
+      --color-brand-wash: #2c1a17;
       --color-on-brand: #ffffff;
 
       --color-route: #60a5fa;
-      --color-route-wash: #15233a;
+      --color-route-wash: #17202b;
       --color-success: #6fce8f;
-      --color-success-wash: #15271c;
+      --color-success-wash: #17241b;
       --color-warning: #f5c46b;
-      --color-warning-wash: #2a2213;
+      --color-warning-wash: #2a2417;
       --color-switch-on: #30d158;
 
       --color-audience-women: #f29bbb;
-      --color-audience-women-wash: #33202a;
+      --color-audience-women-wash: #2e1f25;
       --color-audience-men: #8fb8e8;
-      --color-audience-men-wash: #1b2738;
+      --color-audience-men-wash: #1b222c;
       --color-audience-mixed: #c0aef0;
-      --color-audience-mixed-wash: #272238;
+      --color-audience-mixed-wash: #25212f;
 
-      --color-elev-float: rgba(0, 0, 0, 0.45);
-      --color-elev-raised: rgba(0, 0, 0, 0.55);
-      --color-elev-overlay: rgba(0, 0, 0, 0.6);
-      --color-elev-up: rgba(0, 0, 0, 0.4);
+      --color-elev-float: rgba(0, 0, 0, 0.5);
+      --color-elev-raised: rgba(0, 0, 0, 0.6);
+      --color-elev-overlay: rgba(0, 0, 0, 0.65);
+      --color-elev-up: rgba(0, 0, 0, 0.45);
     }
   }
 }

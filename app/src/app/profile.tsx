@@ -1,15 +1,18 @@
 import { StatusBar } from "expo-status-bar";
 import { Platform } from "react-native";
-import { ScopedTheme } from "uniwind";
+import { useUniwind } from "uniwind";
 
 import { ProfileScreen } from "@/components/ProfileScreen";
 
-/** Perfil: se abre como hoja modal desde el avatar del buscador. */
+/** Perfil: se abre como hoja modal desde el avatar del buscador. Sigue el tema del mapa. */
 export default function ProfileRoute() {
+  const { theme } = useUniwind();
+  // En iOS la hoja modal deja ver arriba el mapa oscurecido: barra clara.
+  const style = Platform.OS === "ios" || theme === "dark" ? "light" : "dark";
   return (
-    <ScopedTheme theme="light">
-      <StatusBar style={Platform.OS === "ios" ? "light" : "dark"} />
+    <>
+      <StatusBar style={style} />
       <ProfileScreen />
-    </ScopedTheme>
+    </>
   );
 }

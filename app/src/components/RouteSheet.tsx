@@ -133,9 +133,9 @@ function ChoiceRow({
       className="flex-row items-center pl-3.5"
     >
       <View
-        className={`size-10 items-center justify-center rounded-full ${highlight ? "bg-route" : "bg-surface"}`}
+        className={`size-10 items-center justify-center rounded-full ${highlight ? "bg-ink" : "bg-surface"}`}
       >
-        <Icon name={icon} size={19} colorClassName={highlight ? "accent-on-brand" : "accent-ink"} weight="semibold" />
+        <Icon name={icon} size={19} colorClassName={highlight ? "accent-on-ink" : "accent-ink"} weight="semibold" />
       </View>
       <View
         className={`ml-3 min-w-0 flex-1 flex-row items-center py-3.5 pr-3.5 ${
