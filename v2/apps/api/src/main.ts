@@ -13,7 +13,7 @@ async function bootstrap() {
     AppModule,
     new FastifyAdapter({ trustProxy: TRUST_PROXY }),
   );
-  configureApp(app);
+  await configureApp(app);
 
   const env = app.get<Env>(ENV);
   // 0.0.0.0: el teléfono llega al API por la IP de la red local.

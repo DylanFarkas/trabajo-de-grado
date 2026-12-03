@@ -22,6 +22,7 @@
     "segments:check": "node scripts/sync-segments.mjs --check"
   },
   "dependencies": {
+    "@fastify/multipart": "^10.1.9",
     "@nestjs/common": "^12.6.3",
     "@nestjs/core": "^12.6.3",
     "@nestjs/platform-fastify": "^12.6.3",
