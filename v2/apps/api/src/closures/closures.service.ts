@@ -18,6 +18,7 @@ import type { Database } from "../database/client.js";
 import { DB } from "../database/database.module.js";
 import { closureSegments, closureVotes, roadClosures, users } from "../database/schema/index.js";
 import { advisoryXactLock, transactionNow, type Executor } from "../database/transaction.js";
+import { ClosureEvents } from "../realtime/closure-events.js";
 import {
   checkCanVote,
   checkReportLimits,
@@ -81,7 +82,10 @@ export type NewClosure = {
 
 @Injectable()
 export class ClosuresService {
-  constructor(@Inject(DB) private readonly db: Database) {}
+  constructor(
+    @Inject(DB) private readonly db: Database,
+    private readonly events: ClosureEvents,
+  ) {}
 
   /**
    * Crea un cierre y sus tramos en una transacción (lo que hacía report_closure en la v1).
@@ -89,7 +93,7 @@ export class ClosuresService {
    * busca un cierre vivo que ya los cubra; el segundo reporte recibe el id del existente.
    */
   async create(actor: RequestUser, input: NewClosure): Promise<{ id: number }> {
-    return this.db.transaction(async (tx) => {
+    const result = await this.db.transaction(async (tx) => {
       const now = await transactionNow(tx);
 
       if (input.source === "community" && actor.role !== "admin") {
@@ -151,6 +155,8 @@ export class ClosuresService {
       await tx.insert(closureSegments).values(keys.map((segmentKey) => ({ closureId: created!.id, segmentKey })));
       return { id: created!.id };
     });
+    this.events.changed();
+    return result;
   }
 
   /**
@@ -162,7 +168,7 @@ export class ClosuresService {
     closureId: number,
     input: { vote: ClosureVote; onSite: boolean; positionSource: PositionSource },
   ): Promise<ClosureVoteResult> {
-    return this.db.transaction(async (tx) => {
+    const result = await this.db.transaction(async (tx) => {
       const now = await transactionNow(tx);
       const row = await lockClosure(tx, closureId);
       const closure = toClosureState(row);
@@ -192,6 +198,8 @@ export class ClosuresService {
 
       return { status: updated.status, confirm_score: updated.confirmScore, deny_score: updated.denyScore };
     });
+    this.events.changed();
+    return result;
   }
 
   /**

@@ -5,6 +5,7 @@ import { sql } from "drizzle-orm";
 
 import { runSeeds } from "../scripts/seed.js";
 import { AppModule } from "../src/app.module.js";
+import { configureApp } from "../src/bootstrap.js";
 import type { Database } from "../src/database/client.js";
 import { DB } from "../src/database/database.module.js";
 
@@ -18,6 +19,7 @@ export type TestApp = {
 export async function createTestApp(): Promise<TestApp> {
   const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
   const app = moduleRef.createNestApplication<NestFastifyApplication>(new FastifyAdapter());
+  configureApp(app);
   await app.init();
   await app.getHttpAdapter().getInstance().ready();
   const db = (app as INestApplication).get<Database>(DB);

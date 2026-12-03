@@ -12,9 +12,10 @@ import { ConfigModule } from "./config/config.module.js";
 import { ContributionsModule } from "./contributions/contributions.module.js";
 import { DatabaseModule } from "./database/database.module.js";
 import { HealthModule } from "./health/health.module.js";
+import { RealtimeModule } from "./realtime/realtime.module.js";
 
 @Module({
-  imports: [ConfigModule, DatabaseModule, AuthModule, HealthModule, CatalogModule, CampusModule, ContributionsModule, ClosuresModule],
+  imports: [ConfigModule, DatabaseModule, RealtimeModule, AuthModule, HealthModule, CatalogModule, CampusModule, ContributionsModule, ClosuresModule],
   providers: [{ provide: APP_FILTER, useClass: ApiExceptionFilter }],
 })
 export class AppModule {}
