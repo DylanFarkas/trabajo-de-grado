@@ -1,8 +1,11 @@
 "use server";
 
+import type { AuthTokens } from "@rutas/contracts";
 import { revalidatePath } from "next/cache";
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 
+import { api, ApiError } from "@/lib/api";
 import { getSessionProfile } from "@/lib/auth";
 import {
   CLOSURE_DESCRIPTION_MAX,
@@ -17,6 +20,7 @@ import {
   isTone,
 } from "@/lib/catalog";
 import { deleteRouteImage, uploadRouteImage } from "@/lib/cloudinary";
+import { clearTokens, readRefreshToken, storeTokens } from "@/lib/session";
 import { createClient } from "@/lib/supabase/server";
 
 async function adminSession() {
@@ -31,9 +35,44 @@ async function adminClient() {
   return (await adminSession()).supabase;
 }
 
+export type SignInState = { error: string | null; email?: string };
+
+/** Entra con correo y contraseña. Solo una cuenta admin se queda con la sesión del panel. */
+export async function signIn(_state: SignInState, formData: FormData): Promise<SignInState> {
+  const email = String(formData.get("email") ?? "").trim().toLowerCase();
+  const password = String(formData.get("password") ?? "");
+  if (!email || !password) return { error: "Escribe tu correo y tu contraseña.", email };
+
+  const forwardedFor = (await headers()).get("x-forwarded-for");
+  let tokens: AuthTokens;
+  try {
+    tokens = await api<AuthTokens>("/auth/login", {
+      method: "POST",
+      body: { email, password, client: "admin" },
+      headers: forwardedFor ? { "x-forwarded-for": forwardedFor } : {},
+    });
+  } catch (error) {
+    return { error: error instanceof ApiError ? error.message : "No se pudo iniciar sesión.", email };
+  }
+
+  if (tokens.user.role !== "admin") {
+    await api("/auth/logout", { method: "POST", body: { refresh_token: tokens.refresh_token } }).catch(() => {});
+    return {
+      error: `Esta cuenta no es admin. El rol se asigna con el CLI del API: pnpm --filter @rutas/api user:role --email ${email} --role admin`,
+      email,
+    };
+  }
+
+  await storeTokens(tokens);
+  redirect("/");
+}
+
 export async function signOut() {
-  const supabase = await createClient();
-  await supabase.auth.signOut();
+  const refreshToken = await readRefreshToken();
+  if (refreshToken) {
+    await api("/auth/logout", { method: "POST", body: { refresh_token: refreshToken } }).catch(() => {});
+  }
+  await clearTokens();
   redirect("/");
 }
 

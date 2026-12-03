@@ -1,6 +1,11 @@
-import { redirect } from "next/navigation";
+import "server-only";
 
-import { createClient } from "@/lib/supabase/server";
+import type { AuthUser } from "@rutas/contracts";
+import { redirect } from "next/navigation";
+import { cache } from "react";
+
+import { api, ApiError } from "@/lib/api";
+import { readAccessToken } from "@/lib/session";
 
 export type Profile = {
   id: string;
@@ -9,20 +14,20 @@ export type Profile = {
   role: "user" | "admin";
 };
 
-export async function getSessionProfile(): Promise<Profile | null> {
-  const supabase = await createClient();
-  const { data, error } = await supabase.auth.getClaims();
-  const userId = data?.claims?.sub;
-  if (error || !userId) return null;
-
-  const { data: profile } = await supabase
-    .from("profiles")
-    .select("id, email, full_name, role")
-    .eq("id", userId)
-    .maybeSingle();
-
-  return (profile as Profile | null) ?? null;
-}
+/**
+ * Perfil de la sesión según el API. Una sola llamada por request aunque lo pidan el layout,
+ * el shell y las acciones (React `cache`).
+ */
+export const getSessionProfile = cache(async (): Promise<Profile | null> => {
+  if (!(await readAccessToken())) return null;
+  try {
+    const user = await api<AuthUser>("/auth/me");
+    return { id: user.id, email: user.email, full_name: user.full_name, role: user.role };
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 401) return null;
+    throw error;
+  }
+});
 
 export async function requireAdmin() {
   const profile = await getSessionProfile();

@@ -1,50 +1,33 @@
-import { GoogleButton } from "@/components/auth/google-button";
+import type { AdminStats } from "@rutas/contracts";
+
+import { LoginForm } from "@/components/auth/login-form";
 import { NavCard } from "@/components/catalog/nav-card";
 import { PageHeader } from "@/components/layout/page-header";
 import { Shell } from "@/components/layout/shell";
+import { api } from "@/lib/api";
 import { getSessionProfile } from "@/lib/auth";
-import { createClient } from "@/lib/supabase/server";
 
-export default async function Home({
-  searchParams,
-}: {
-  searchParams: Promise<{ error?: string }>;
-}) {
+export default async function Home() {
   const profile = await getSessionProfile();
-  const params = await searchParams;
   let pending = 0;
   let disputed = 0;
   if (profile?.role === "admin") {
-    const supabase = await createClient();
-    const [{ count }, { count: disputedCount }] = await Promise.all([
-      supabase.from("contributions").select("id", { count: "exact", head: true }).eq("status", "pending"),
-      supabase
-        .from("road_closures")
-        .select("id", { count: "exact", head: true })
-        .eq("status", "confirmed")
-        .gt("deny_score", 0)
-        .gt("expires_at", new Date().toISOString()),
-    ]);
-    pending = count ?? 0;
-    disputed = disputedCount ?? 0;
+    const stats = await api<AdminStats>("/admin/stats");
+    pending = stats.pending_contributions;
+    disputed = stats.disputed_closures;
   }
 
   return (
     <Shell>
-      {params.error === "auth" ? (
-        <p className="mb-4 rounded-lg bg-red-50 px-4 py-3 text-sm text-red-700 dark:bg-red-950/50 dark:text-red-300">
-          Google no devolvió una sesión. Revisa que `http://localhost:3000/auth/callback` esté en las Redirect URLs de Supabase.
-        </p>
-      ) : null}
       {!profile ? (
         <section className="max-w-md">
           <PageHeader
             crumbs={[{ label: "Inicio" }]}
             title="Entrar al panel"
-            subtitle="El login es con Google. Solo una cuenta con rol admin puede editar el catálogo."
+            subtitle="Entra con tu correo y contraseña. Solo una cuenta con rol admin puede editar el catálogo."
           />
           <div className="mt-6">
-            <GoogleButton />
+            <LoginForm />
           </div>
         </section>
       ) : profile.role !== "admin" ? (
@@ -52,11 +35,10 @@ export default async function Home({
           <PageHeader
             crumbs={[{ label: "Inicio" }]}
             title="Esta cuenta no es admin"
-            subtitle={`Entraste como ${profile.email}. El rol se asigna en la base, no desde este panel.`}
+            subtitle={`Entraste como ${profile.email}. El rol se asigna con el CLI del API, no desde este panel.`}
           />
-          <pre className="mt-6 overflow-x-auto rounded-lg bg-zinc-900 p-4 text-sm text-zinc-100 dark:bg-black dark:ring-1 dark:ring-zinc-800">{`update public.profiles
-set role = 'admin'
-where email = '${profile.email ?? ""}';`}</pre>
+          <pre className="mt-6 overflow-x-auto rounded-lg bg-zinc-900 p-4 text-sm text-zinc-100 dark:bg-black dark:ring-1 dark:ring-zinc-800">{`cd v2
+pnpm --filter @rutas/api user:role --email ${profile.email ?? ""} --role admin`}</pre>
         </section>
       ) : (
         <section>
