@@ -7,11 +7,12 @@ import { AuthModule } from "./auth/auth.module.js";
 import { CatalogModule } from "./catalog/catalog.module.js";
 import { ApiExceptionFilter } from "./common/api-exception.filter.js";
 import { ConfigModule } from "./config/config.module.js";
+import { ContributionsModule } from "./contributions/contributions.module.js";
 import { DatabaseModule } from "./database/database.module.js";
 import { HealthModule } from "./health/health.module.js";
 
 @Module({
-  imports: [ConfigModule, DatabaseModule, AuthModule, HealthModule, CatalogModule],
+  imports: [ConfigModule, DatabaseModule, AuthModule, HealthModule, CatalogModule, ContributionsModule],
   providers: [{ provide: APP_FILTER, useClass: ApiExceptionFilter }],
 })
 export class AppModule {}
