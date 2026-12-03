@@ -2,14 +2,17 @@ import { NestFactory } from "@nestjs/core";
 import { FastifyAdapter, type NestFastifyApplication } from "@nestjs/platform-fastify";
 
 import { AppModule } from "./app.module.js";
+import { ENV } from "./config/config.module.js";
+import { loadDotEnv, type Env } from "./config/env.js";
 
 async function bootstrap() {
+  loadDotEnv();
   const app = await NestFactory.create<NestFastifyApplication>(AppModule, new FastifyAdapter());
   app.enableShutdownHooks();
 
-  const port = Number(process.env.PORT ?? 4000);
+  const env = app.get<Env>(ENV);
   // 0.0.0.0: el teléfono llega al API por la IP de la red local.
-  await app.listen(port, "0.0.0.0");
+  await app.listen(env.PORT, "0.0.0.0");
 }
 
 void bootstrap();
