@@ -20,6 +20,7 @@
     "@nestjs/common": "^12.6.3",
     "@nestjs/core": "^12.6.3",
     "@nestjs/platform-fastify": "^12.6.3",
+    "@node-rs/argon2": "^2.2.2",
     "@rutas/contracts": "workspace:*",
     "drizzle-orm": "^0.45.4",
     "fastify": "5.12.8",
