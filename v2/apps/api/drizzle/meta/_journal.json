@@ -15,6 +15,13 @@
       "when": 1796338076445,
       "tag": "0001_users_and_refresh_tokens",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796338095279,
+      "tag": "0002_contributions",
+      "breakpoints": true
     }
   ]
 }
