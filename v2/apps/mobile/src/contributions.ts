@@ -1,4 +1,6 @@
-import { supabase } from "@/supabase";
+import type { MyContributionRow, PublishedContribution } from "@rutas/contracts";
+
+import { api, ApiError } from "@/api";
 
 export const BODY_MAX = 2000;
 export const BODY_MIN = 10;
@@ -23,18 +25,9 @@ export type MyContribution = {
   createdAt: string;
 };
 
-type PublicRow = { id: number; body: string; author_name: string | null; created_at: string };
+type PublicRow = PublishedContribution;
 
-type OwnRow = {
-  id: number;
-  place_id: string;
-  body: string;
-  status: ContributionStatus;
-  active: boolean;
-  review_note: string | null;
-  created_at: string;
-  place: { name: string } | null;
-};
+type OwnRow = MyContributionRow;
 
 export function formatDate(iso: string) {
   const date = new Date(iso);
@@ -54,29 +47,22 @@ export function formatShortDate(iso: string) {
   }).format(date);
 }
 
-function client() {
-  if (!supabase) throw new Error("Falta la configuración de Supabase en la app.");
-  return supabase;
-}
-
-function friendlyError(error: { code?: string; message: string }): Error {
-  if (error.code === "23503") return new Error("Este espacio todavía no está registrado en el catálogo.");
-  if (error.code === "42501") return new Error("No tienes permiso para hacer esto. Vuelve a iniciar sesión.");
-  if (error.code === "23514") return new Error("El texto no puede estar vacío ni pasar del límite.");
+/** El API ya responde en español; aquí solo se ajustan los casos que la v1 decía distinto. */
+function friendlyError(error: unknown): Error {
+  if (!(error instanceof ApiError)) return error instanceof Error ? error : new Error(String(error));
+  if (error.status === 401) return new Error("No tienes permiso para hacer esto. Vuelve a iniciar sesión.");
   return new Error(error.message);
 }
 
 /** Información ya aprobada por un admin. Visible sin sesión. */
 export async function fetchPublishedInfo(placeId: string): Promise<PublishedInfo[]> {
-  const { data, error } = await client()
-    .from("contributions")
-    .select("id, body, author_name, created_at")
-    .eq("place_id", placeId)
-    .eq("status", "approved")
-    .eq("active", true)
-    .order("created_at", { ascending: false });
-  if (error) throw friendlyError(error);
-  return ((data ?? []) as PublicRow[]).map((row) => ({
+  let data: PublicRow[];
+  try {
+    data = await api<PublicRow[]>(`/places/${encodeURIComponent(placeId)}/contributions`);
+  } catch (error) {
+    throw friendlyError(error);
+  }
+  return (data ?? []).map((row) => ({
     id: row.id,
     body: row.body,
     authorName: row.author_name?.trim() || null,
@@ -84,15 +70,14 @@ export async function fetchPublishedInfo(placeId: string): Promise<PublishedInfo
   }));
 }
 
-/** Todos los aportes del usuario, en cualquier estado. */
-export async function fetchMyContributions(userId: string): Promise<MyContribution[]> {
-  const { data, error } = await client()
-    .from("contributions")
-    .select("id, place_id, body, status, active, review_note, created_at, place:places(name)")
-    .eq("author_id", userId)
-    .order("created_at", { ascending: false })
-    .overrideTypes<OwnRow[], { merge: false }>();
-  if (error) throw friendlyError(error);
+/** Todos los aportes del usuario, en cualquier estado. `userId` se conserva por compatibilidad: el API usa el token. */
+export async function fetchMyContributions(_userId: string): Promise<MyContribution[]> {
+  let data: OwnRow[];
+  try {
+    data = await api<OwnRow[]>("/me/contributions", { auth: "required" });
+  } catch (error) {
+    throw friendlyError(error);
+  }
   return (data ?? []).map((row) => ({
     id: row.id,
     placeId: row.place_id,
@@ -105,34 +90,26 @@ export async function fetchMyContributions(userId: string): Promise<MyContributi
   }));
 }
 
-export async function submitInfo(placeId: string, userId: string, body: string) {
-  const { error } = await client()
-    .from("contributions")
-    .insert({ place_id: placeId, author_id: userId, body: body.trim() });
-  if (error) throw friendlyError(error);
+export async function submitInfo(placeId: string, _userId: string, body: string) {
+  try {
+    await api("/contributions", { method: "POST", auth: "required", body: { place_id: placeId, body: body.trim() } });
+  } catch (error) {
+    throw friendlyError(error);
+  }
 }
 
 export async function updateMyInfo(id: number, body: string) {
-  const { data, error } = await client()
-    .from("contributions")
-    .update({ body: body.trim() })
-    .eq("id", id)
-    .eq("status", "pending")
-    .select("id");
-  if (error) throw friendlyError(error);
-  if (!data || data.length === 0) {
-    throw new Error("Este aporte ya fue revisado y no se puede editar.");
+  try {
+    await api(`/me/contributions/${id}`, { method: "PATCH", auth: "required", body: { body: body.trim() } });
+  } catch (error) {
+    throw friendlyError(error);
   }
 }
 
 export async function deleteMyInfo(id: number) {
-  const { data, error } = await client()
-    .from("contributions")
-    .delete()
-    .eq("id", id)
-    .select("id");
-  if (error) throw friendlyError(error);
-  if (!data || data.length === 0) {
-    throw new Error("Este aporte ya no existe.");
+  try {
+    await api(`/me/contributions/${id}`, { method: "DELETE", auth: "required" });
+  } catch (error) {
+    throw friendlyError(error);
   }
 }
