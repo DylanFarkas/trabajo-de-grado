@@ -1,8 +1,8 @@
 import { reportClosureSchema, voteClosureSchema } from "@rutas/contracts";
-import { Body, Controller, HttpCode, Param, Post, Put, UseGuards } from "@nestjs/common";
+import { Body, Controller, Get, HttpCode, Param, Post, Put, UseGuards } from "@nestjs/common";
 import type { z } from "zod";
 
-import { AuthGuard } from "../auth/auth.guard.js";
+import { AuthGuard, OptionalAuthGuard } from "../auth/auth.guard.js";
 import { CurrentUser, type RequestUser } from "../auth/current-user.js";
 import { idParam } from "../common/params.js";
 import { ZodValidationPipe } from "../common/zod-validation.pipe.js";
@@ -11,6 +11,13 @@ import { ClosuresService } from "./closures.service.js";
 @Controller("closures")
 export class ClosuresController {
   constructor(private readonly closures: ClosuresService) {}
+
+  /** Cierres vivos. Con un token vencido responde 401 para que la app lo renueve. */
+  @Get("active")
+  @UseGuards(OptionalAuthGuard)
+  active(@CurrentUser() user: RequestUser | null) {
+    return this.closures.active(user);
+  }
 
   /** Reporte comunitario. Nace provisional si se hizo en el sitio, candidato si no. */
   @Post()
@@ -44,5 +51,21 @@ export class ClosuresController {
       onSite: body.on_site,
       positionSource: body.position_source,
     });
+  }
+}
+
+@Controller("me")
+@UseGuards(AuthGuard)
+export class MyClosuresController {
+  constructor(private readonly closures: ClosuresService) {}
+
+  @Get("closure-votes")
+  votes(@CurrentUser() user: RequestUser) {
+    return this.closures.myVotes(user.id);
+  }
+
+  @Get("closures")
+  reports(@CurrentUser() user: RequestUser) {
+    return this.closures.myReports(user.id);
   }
 }

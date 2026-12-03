@@ -1,12 +1,16 @@
 import {
   CLOSURE_OPEN_STATUSES,
+  CLOSURE_PUBLIC_STATUSES,
+  type ActiveClosureRow,
   type ClosureCategory,
+  type MyClosureRow,
+  type MyClosureVoteRow,
   type ClosureVote,
   type ClosureVoteResult,
   type PositionSource,
 } from "@rutas/contracts";
 import { Inject, Injectable } from "@nestjs/common";
-import { and, eq, gt, inArray, sql } from "drizzle-orm";
+import { and, desc, eq, gt, inArray, sql } from "drizzle-orm";
 
 import type { RequestUser } from "../auth/current-user.js";
 import { ApiException } from "../common/api-exception.js";
@@ -188,6 +192,84 @@ export class ClosuresService {
 
       return { status: updated.status, confirm_score: updated.confirmScore, deny_score: updated.denyScore };
     });
+  }
+
+  /**
+   * Cierres vivos para el mapa. Sin sesión: reportados en el sitio y confirmados. Con sesión,
+   * también los candidatos. `mine` marca los de la persona sin publicar quién reportó cada uno.
+   */
+  async active(viewer: RequestUser | null): Promise<ActiveClosureRow[]> {
+    const statuses = viewer ? [...CLOSURE_OPEN_STATUSES] : [...CLOSURE_PUBLIC_STATUSES];
+    const rows = await this.db
+      .select()
+      .from(roadClosures)
+      .where(and(inArray(roadClosures.status, statuses), gt(roadClosures.expiresAt, sql`now()`)))
+      .orderBy(desc(roadClosures.createdAt));
+    const segments = await this.segmentsOf(rows.map((row) => row.id));
+    return rows.map((row) => ({
+      id: row.id,
+      source: row.source,
+      category: row.category,
+      description: row.description,
+      status: row.status as ActiveClosureRow["status"],
+      estimated_hours: row.estimatedHours,
+      confirm_score: row.confirmScore,
+      deny_score: row.denyScore,
+      last_confirmed_at: row.lastConfirmedAt?.toISOString() ?? null,
+      expires_at: row.expiresAt.toISOString(),
+      created_at: row.createdAt.toISOString(),
+      mine: viewer !== null && row.reportedBy === viewer.id,
+      closure_segments: segments.get(row.id) ?? [],
+    }));
+  }
+
+  /** Voto propio por cierre. */
+  async myVotes(userId: string): Promise<MyClosureVoteRow[]> {
+    return this.db
+      .select({ closure_id: closureVotes.closureId, vote: closureVotes.vote })
+      .from(closureVotes)
+      .where(eq(closureVotes.voterId, userId));
+  }
+
+  /** Reportes comunitarios de la persona, en cualquier estado (los 50 más recientes). */
+  async myReports(userId: string): Promise<MyClosureRow[]> {
+    const rows = await this.db
+      .select()
+      .from(roadClosures)
+      .where(and(eq(roadClosures.reportedBy, userId), eq(roadClosures.source, "community")))
+      .orderBy(desc(roadClosures.createdAt))
+      .limit(50);
+    const segments = await this.segmentsOf(rows.map((row) => row.id));
+    return rows.map((row) => ({
+      id: row.id,
+      category: row.category,
+      description: row.description,
+      status: row.status,
+      on_site_report: row.onSiteReport,
+      confirm_score: row.confirmScore,
+      deny_score: row.denyScore,
+      review_note: row.reviewNote,
+      expires_at: row.expiresAt.toISOString(),
+      created_at: row.createdAt.toISOString(),
+      closure_segments: segments.get(row.id) ?? [],
+    }));
+  }
+
+  /** Tramos de varios cierres, agrupados por cierre y en orden de clave. */
+  async segmentsOf(ids: number[]): Promise<Map<number, { segment_key: string }[]>> {
+    const grouped = new Map<number, { segment_key: string }[]>();
+    if (ids.length === 0) return grouped;
+    const rows = await this.db
+      .select()
+      .from(closureSegments)
+      .where(inArray(closureSegments.closureId, ids))
+      .orderBy(closureSegments.closureId, closureSegments.segmentKey);
+    for (const row of rows) {
+      const list = grouped.get(row.closureId) ?? [];
+      list.push({ segment_key: row.segmentKey });
+      grouped.set(row.closureId, list);
+    }
+    return grouped;
   }
 
   /** Reportes abiertos de la persona y reportes de las últimas 24 h. */
