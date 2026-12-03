@@ -65,3 +65,22 @@ export async function api<T>(path: string, options: RequestOptions = {}): Promis
   }
   return (response.status === 204 ? undefined : await response.json()) as T;
 }
+
+/** Para páginas: devuelve los datos o el mensaje de error para `QueryError`, como hacía la v1. */
+export async function apiOrError<T>(path: string): Promise<{ data: T | null; error: string | null }> {
+  try {
+    return { data: await api<T>(path), error: null };
+  } catch (error) {
+    return { data: null, error: error instanceof Error ? error.message : "No se pudo leer el API." };
+  }
+}
+
+/** Para fichas: null si el API responde 404 (la página llama a `notFound()`). */
+export async function apiOrNull<T>(path: string): Promise<T | null> {
+  try {
+    return await api<T>(path);
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 404) return null;
+    throw error;
+  }
+}

@@ -28,11 +28,12 @@ async function adminSession() {
   if (!profile || profile.role !== "admin") {
     throw new Error("Solo un admin puede cambiar el catálogo.");
   }
-  return { profile, supabase: await createClient() };
+  return { profile };
 }
 
 async function adminClient() {
-  return (await adminSession()).supabase;
+  await adminSession();
+  return createClient();
 }
 
 export type SignInState = { error: string | null; email?: string };
@@ -77,7 +78,7 @@ export async function signOut() {
 }
 
 async function writePlaceFicha(formData: FormData, kind: "building" | "space") {
-  const supabase = await adminClient();
+  await adminSession();
   const id = String(formData.get("id") ?? "");
   const name = String(formData.get("name") ?? "").trim();
   const description = String(formData.get("description") ?? "").trim();
@@ -86,43 +87,17 @@ async function writePlaceFicha(formData: FormData, kind: "building" | "space") {
     throw new Error("La ficha necesita código y nombre.");
   }
 
-  const { error } = await supabase
-    .from("places")
-    .update({
+  // Ficha y categorías en una sola transacción del API.
+  await api(`/admin/places/${encodeURIComponent(id)}`, {
+    method: "PUT",
+    body: {
       name,
       kind,
       description: description || null,
       official,
-    })
-    .eq("id", id);
-  if (error) throw new Error(error.message);
-
-  const selected = formData.getAll("category_id").map(String);
-  const { data: current, error: readError } = await supabase
-    .from("place_categories")
-    .select("category_id")
-    .eq("place_id", id);
-  if (readError) throw new Error(readError.message);
-
-  const currentIds = new Set((current ?? []).map((row) => row.category_id as string));
-  const nextIds = new Set(selected);
-  const toDelete = [...currentIds].filter((categoryId) => !nextIds.has(categoryId));
-  const toInsert = [...nextIds].filter((categoryId) => !currentIds.has(categoryId));
-
-  if (toDelete.length > 0) {
-    const { error: deleteError } = await supabase
-      .from("place_categories")
-      .delete()
-      .eq("place_id", id)
-      .in("category_id", toDelete);
-    if (deleteError) throw new Error(deleteError.message);
-  }
-  if (toInsert.length > 0) {
-    const { error: insertError } = await supabase.from("place_categories").insert(
-      toInsert.map((categoryId) => ({ place_id: id, category_id: categoryId })),
-    );
-    if (insertError) throw new Error(insertError.message);
-  }
+      category_ids: formData.getAll("category_id").map(String),
+    },
+  });
 
   revalidatePath("/places");
   revalidatePath(`/places/${id}`);
@@ -358,7 +333,8 @@ function revalidateContribution(placeId: string) {
 
 /** Crea (ya publicada) o edita información contextual de un espacio. */
 export async function saveContribution(formData: FormData) {
-  const { supabase, profile } = await adminSession();
+  const { profile } = await adminSession();
+  const supabase = await createClient();
   const fields = contributionFields(formData);
   const rawId = String(formData.get("id") ?? "").trim();
 

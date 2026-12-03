@@ -7,7 +7,9 @@ import { PageHeader } from "@/components/layout/page-header";
 import { buttonClass } from "@/components/ui/button";
 import { contributionStatusLabel } from "@/lib/catalog";
 import { excerpt, formatDate } from "@/lib/format";
-import { createClient } from "@/lib/supabase/server";
+import type { AdminPlaceDetail } from "@rutas/contracts";
+
+import { apiOrNull } from "@/lib/api";
 
 export default async function EspacioPage({
   params,
@@ -15,17 +17,11 @@ export default async function EspacioPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  const supabase = await createClient();
-  const [{ data: place }, { data: categories }, { data: assigned }, { data: info }] = await Promise.all([
-    supabase.from("places").select("id, name, kind, description, official").eq("id", id).maybeSingle(),
-    supabase.from("categories").select("id, name, tone, active").eq("active", true).order("sort_order"),
-    supabase.from("place_categories").select("category_id").eq("place_id", id),
-    supabase
-      .from("contributions")
-      .select("id, body, status, active, created_at")
-      .eq("place_id", id)
-      .order("created_at", { ascending: false }),
-  ]);
+  const detail = await apiOrNull<AdminPlaceDetail>(`/admin/places/${encodeURIComponent(id)}`);
+  const place = detail?.place;
+  const categories = detail?.categories;
+  const assigned = detail?.assigned;
+  const info = detail?.info;
 
   if (!place || place.kind !== "space") notFound();
   const selected = new Set((assigned ?? []).map((row) => row.category_id as string));
