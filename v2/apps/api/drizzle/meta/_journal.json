@@ -8,6 +8,13 @@
       "when": 1796338055076,
       "tag": "0000_catalog_tables",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1796338076445,
+      "tag": "0001_users_and_refresh_tokens",
+      "breakpoints": true
     }
   ]
 }
