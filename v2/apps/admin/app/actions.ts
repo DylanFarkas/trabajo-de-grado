@@ -19,7 +19,6 @@ import {
   isKind,
   isTone,
 } from "@/lib/catalog";
-import { deleteRouteImage, uploadRouteImage } from "@/lib/cloudinary";
 import { clearTokens, readRefreshToken, storeTokens } from "@/lib/session";
 import { createClient } from "@/lib/supabase/server";
 
@@ -196,86 +195,49 @@ function routeFields(formData: FormData) {
   return { name, description: description || null, published, placeIds };
 }
 
-async function replaceStops(
-  supabase: Awaited<ReturnType<typeof adminClient>>,
-  routeId: number,
-  placeIds: string[],
-) {
-  const { error: deleteError } = await supabase.from("route_stops").delete().eq("route_id", routeId);
-  if (deleteError) throw new Error(deleteError.message);
-  if (placeIds.length === 0) return;
-  const { error: insertError } = await supabase.from("route_stops").insert(
-    placeIds.map((placeId, position) => ({
-      route_id: routeId,
-      place_id: placeId,
-      position,
-    })),
-  );
-  if (insertError) throw new Error(insertError.message);
-}
-
-async function nextImageUrl(routeId: number, formData: FormData) {
+/** Sube, cambia o quita la miniatura. Sin cambios si no hay archivo ni "quitar". */
+async function updateImage(routeId: number, formData: FormData) {
   const file = formData.get("image");
   if (file instanceof File && file.size > 0) {
-    return uploadRouteImage(routeId, file);
+    const upload = new FormData();
+    upload.set("image", file, file.name);
+    await api(`/admin/routes/${routeId}/image`, { method: "PUT", body: upload });
+  } else if (formData.get("remove_image") === "on") {
+    await api(`/admin/routes/${routeId}/image`, { method: "DELETE" });
   }
-  if (formData.get("remove_image") === "on") {
-    await deleteRouteImage(routeId);
-    return null;
-  }
-  return undefined;
 }
 
 export async function saveRoute(formData: FormData) {
-  const supabase = await adminClient();
+  await adminSession();
   const fields = routeFields(formData);
   const rawId = String(formData.get("id") ?? "").trim();
   let routeId = Number(rawId);
+  const body = {
+    name: fields.name,
+    description: fields.description,
+    published: fields.published,
+    place_ids: fields.placeIds,
+  };
 
+  // La ruta y sus paradas se guardan juntas en el API; la miniatura va después.
   if (!rawId) {
-    const { data, error } = await supabase
-      .from("routes")
-      .insert({
-        name: fields.name,
-        description: fields.description,
-        published: fields.published,
-      })
-      .select("id")
-      .single();
-    if (error) throw new Error(error.message);
-    routeId = data.id;
+    routeId = (await api<{ id: number }>("/admin/routes", { method: "POST", body })).id;
   } else {
     if (!Number.isFinite(routeId)) throw new Error("La ruta no existe.");
-    const { error } = await supabase
-      .from("routes")
-      .update({
-        name: fields.name,
-        description: fields.description,
-        published: fields.published,
-      })
-      .eq("id", routeId);
-    if (error) throw new Error(error.message);
+    await api(`/admin/routes/${routeId}`, { method: "PUT", body });
   }
 
-  const imageUrl = await nextImageUrl(routeId, formData);
-  if (imageUrl !== undefined) {
-    const { error } = await supabase.from("routes").update({ image_url: imageUrl }).eq("id", routeId);
-    if (error) throw new Error(error.message);
-  }
-
-  await replaceStops(supabase, routeId, fields.placeIds);
+  await updateImage(routeId, formData);
   revalidatePath("/routes");
   revalidatePath(`/routes/${routeId}`);
   redirect(`/routes/${routeId}`);
 }
 
 export async function deleteRoute(formData: FormData) {
-  const supabase = await adminClient();
+  await adminSession();
   const routeId = Number(formData.get("id"));
   if (!Number.isFinite(routeId)) throw new Error("La ruta no existe.");
-  await deleteRouteImage(routeId);
-  const { error } = await supabase.from("routes").delete().eq("id", routeId);
-  if (error) throw new Error(error.message);
+  await api(`/admin/routes/${routeId}`, { method: "DELETE" });
   revalidatePath("/routes");
   redirect("/routes");
 }

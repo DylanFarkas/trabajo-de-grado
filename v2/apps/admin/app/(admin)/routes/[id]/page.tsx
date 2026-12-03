@@ -3,7 +3,9 @@ import { notFound } from "next/navigation";
 import { RouteForm } from "@/app/(admin)/routes/route-form";
 import { QueryError } from "@/components/catalog/query-error";
 import { PageHeader } from "@/components/layout/page-header";
-import { createClient } from "@/lib/supabase/server";
+import type { AdminPlaceRow, AdminRouteDetail } from "@rutas/contracts";
+
+import { apiOrError, apiOrNull } from "@/lib/api";
 
 export default async function RoutePage({
   params,
@@ -14,15 +16,11 @@ export default async function RoutePage({
   const routeId = Number(id);
   if (!Number.isFinite(routeId)) notFound();
 
-  const supabase = await createClient();
-  const [{ data: route, error }, { data: places, error: placesError }] = await Promise.all([
-    supabase.from("routes").select("id, name, description, image_url, published, route_stops(place_id, position)").eq("id", routeId).maybeSingle(),
-    supabase.from("places").select("id, name, kind").order("name"),
+  const [route, { data: places, error: placesError }] = await Promise.all([
+    apiOrNull<AdminRouteDetail>(`/admin/routes/${routeId}`),
+    apiOrError<AdminPlaceRow[]>("/admin/places?sort=name"),
   ]);
 
-  if (error) {
-    return <QueryError message={error.message} />;
-  }
   if (!route) notFound();
 
   const stops = [...(route.route_stops ?? [])].sort((a, b) => a.position - b.position);
@@ -38,7 +36,7 @@ export default async function RoutePage({
         title={route.name}
         subtitle={route.published ? "Publicada. La app la muestra si tiene al menos dos sitios." : "Borrador. Aún no se muestra en la app."}
       />
-      <QueryError message={placesError?.message} />
+      <QueryError message={placesError} />
       <RouteForm
         routeId={route.id}
         name={route.name}

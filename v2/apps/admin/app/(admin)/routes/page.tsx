@@ -4,14 +4,12 @@ import { RoutesTable } from "@/app/(admin)/routes/routes-table";
 import { QueryError } from "@/components/catalog/query-error";
 import { PageHeader } from "@/components/layout/page-header";
 import { buttonClass } from "@/components/ui/button";
-import { createClient } from "@/lib/supabase/server";
+import type { AdminRouteRow } from "@rutas/contracts";
+
+import { apiOrError } from "@/lib/api";
 
 export default async function RoutesPage() {
-  const supabase = await createClient();
-  const { data: routes, error } = await supabase
-    .from("routes")
-    .select("id, name, image_url, published, route_stops(place_id)")
-    .order("name");
+  const { data: routes, error } = await apiOrError<AdminRouteRow[]>("/admin/routes");
 
   return (
     <>
@@ -24,7 +22,7 @@ export default async function RoutesPage() {
           Nueva ruta
         </Link>
       </PageHeader>
-      <QueryError message={error?.message} />
+      <QueryError message={error} />
       <RoutesTable
         routes={(routes ?? []).map((route) => ({
           id: route.id,
