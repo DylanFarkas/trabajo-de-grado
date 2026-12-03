@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { PLACE_KINDS, type ContributionStatus, type PlaceKind, type Tone } from "./constants";
+import { CATEGORY_ID_PATTERN, PLACE_KINDS, TONES, type ContributionStatus, type PlaceKind, type Tone } from "./constants";
 
 /** Portada del panel. */
 export type AdminStats = {
@@ -39,3 +39,39 @@ export const updatePlaceSchema = z.object({
   category_ids: z.array(z.string()).max(200).transform((ids) => [...new Set(ids)]),
 });
 export type UpdatePlaceInput = z.input<typeof updatePlaceSchema>;
+
+// ---------------------------------------------------------------------------
+// Categorías
+// ---------------------------------------------------------------------------
+
+export type AdminCategoryRow = { id: string; name: string; tone: Tone; sort_order: number; active: boolean };
+
+export type AdminCategoryDetail = {
+  category: AdminCategoryRow & { description: string | null };
+  /** Lugares con esta categoría, por nombre. */
+  places: { id: string; name: string; kind: PlaceKind }[];
+};
+
+const categoryFields = {
+  name: z.string().trim().min(1, "La categoría necesita nombre.").max(120, "El nombre puede tener hasta 120 caracteres."),
+  description: z
+    .string()
+    .trim()
+    .max(1000, "La descripción puede tener hasta 1000 caracteres.")
+    .nullish()
+    .transform((value) => value || null),
+  tone: z.enum(TONES, "Elige un tono válido."),
+  active: z.boolean(),
+};
+
+export const createCategorySchema = z.object({
+  id: z.string().trim().regex(CATEGORY_ID_PATTERN, "El id va en minúsculas, números o guion bajo (comida)."),
+  ...categoryFields,
+});
+export type CreateCategoryInput = z.input<typeof createCategorySchema>;
+
+export const updateCategorySchema = z.object(categoryFields);
+export type UpdateCategoryInput = z.input<typeof updateCategorySchema>;
+
+export const moveCategorySchema = z.object({ direction: z.enum(["up", "down"]) });
+export type MoveCategoryInput = z.input<typeof moveCategorySchema>;
