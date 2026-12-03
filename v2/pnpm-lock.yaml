@@ -187,6 +187,9 @@ importers:
 
   apps/admin:
     dependencies:
+      '@rutas/contracts':
+        specifier: workspace:*
+        version: link:../../packages/contracts
       '@supabase/ssr':
         specifier: ^0.12.7
         version: 0.12.7(@supabase/supabase-js@2.120.0)
@@ -214,6 +217,9 @@ importers:
       react-dom:
         specifier: 19.2.8
         version: 19.2.8(react@19.2.8)
+      server-only:
+        specifier: ^0.0.1
+        version: 0.0.1
     devDependencies:
       '@tailwindcss/postcss':
         specifier: ^4
