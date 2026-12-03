@@ -3,4 +3,5 @@ packages:
   - "packages/*"
 
 # Paquetes con scripts de instalación permitidos (pnpm no los corre por defecto).
-allowBuilds: {}
+allowBuilds:
+  esbuild: true
