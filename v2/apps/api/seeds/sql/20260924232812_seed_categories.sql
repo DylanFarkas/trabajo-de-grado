@@ -1,10 +1,7 @@
 -- Categorías editables a partir de amenity, faculty y leisure del GeoJSON.
 -- academic cubre facultades: no son comida, deporte, biblioteca ni cultura.
 
-alter table public.categories drop constraint categories_tone_check;
-alter table public.categories
-  add constraint categories_tone_check
-  check (tone in ('food', 'sport', 'library', 'culture', 'academic'));
+-- v2: el CHECK de tone (con 'academic') ya lo crea la migración de Drizzle.
 insert into public.categories (id, name, tone, sort_order)
 values
   ('biblioteca', 'Biblioteca', 'library', 1),
