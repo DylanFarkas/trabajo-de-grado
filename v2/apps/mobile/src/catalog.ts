@@ -1,9 +1,13 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 
-import { supabase } from "@/supabase";
+import type { CampusCatalogResponse } from "@rutas/contracts";
+
+import { apiRequest, isApiConfigured } from "@/api";
 import type { CampusCatalog, CatalogTone, CategoryRecord, PlaceRecord, PresetRoute } from "@/places";
 
 const STORAGE_KEY = "campus-catalog-v3";
+/** ETag de la última respuesta: si el catálogo no cambió, el API responde 304 y se usa la copia local. */
+const ETAG_KEY = "campus-catalog-etag-v3";
 const TONES = new Set<CatalogTone>(["food", "sport", "library", "culture", "academic"]);
 
 type PlaceRow = { id: string; name: string; description: string | null; official: boolean };
@@ -29,31 +33,20 @@ export async function readCachedCatalog(): Promise<CampusCatalog | null> {
 }
 
 export async function refreshCatalog(): Promise<CampusCatalog | null> {
-  if (!supabase) return null;
+  if (!isApiConfigured()) return null;
 
-  const [placesResult, categoriesResult, assignmentsResult, routesResult, stopsResult] = await Promise.all([
-    supabase.from("places").select("id, name, description, official"),
-    supabase.from("categories").select("id, name, tone, sort_order").eq("active", true),
-    supabase.from("place_categories").select("place_id, category_id"),
-    supabase.from("routes").select("id, name, description, image_url").eq("published", true).order("name"),
-    supabase.from("route_stops").select("route_id, place_id, position").order("position"),
-  ]);
+  const [cached, etag] = await Promise.all([readCachedCatalog(), AsyncStorage.getItem(ETAG_KEY)]);
+  const response = await apiRequest<CampusCatalogResponse>("/catalog", {
+    headers: cached && etag ? { "if-none-match": etag } : {},
+  });
+  if (response.status === 304 && cached) return cached;
 
-  if (
-    placesResult.error ||
-    categoriesResult.error ||
-    assignmentsResult.error ||
-    routesResult.error ||
-    stopsResult.error
-  ) {
-    throw (
-      placesResult.error ??
-      categoriesResult.error ??
-      assignmentsResult.error ??
-      routesResult.error ??
-      stopsResult.error
-    );
-  }
+  // Mismos nombres que tenían las cinco consultas de la v1: el mapeo de abajo queda igual.
+  const placesResult = { data: response.data.places };
+  const categoriesResult = { data: response.data.categories };
+  const assignmentsResult = { data: response.data.assignments };
+  const routesResult = { data: response.data.routes };
+  const stopsResult = { data: response.data.stops };
 
   const places: Record<string, PlaceRecord> = {};
   for (const row of (placesResult.data ?? []) as PlaceRow[]) {
@@ -99,5 +92,7 @@ export async function refreshCatalog(): Promise<CampusCatalog | null> {
 
   const catalog: CampusCatalog = { places, categories, assignments, routes };
   await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(catalog));
+  const nextEtag = response.headers.get("etag");
+  if (nextEtag) await AsyncStorage.setItem(ETAG_KEY, nextEtag);
   return catalog;
 }
