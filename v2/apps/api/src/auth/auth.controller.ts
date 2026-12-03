@@ -1,4 +1,4 @@
-import { loginSchema, registerSchema } from "@rutas/contracts";
+import { loginSchema, refreshTokenSchema, registerSchema } from "@rutas/contracts";
 import { Body, Controller, Get, HttpCode, Post, Req, UseGuards } from "@nestjs/common";
 import type { FastifyRequest } from "fastify";
 import type { z } from "zod";
@@ -30,6 +30,21 @@ export class AuthController {
   @HttpCode(200)
   login(@Body(new ZodValidationPipe(loginSchema)) body: z.output<typeof loginSchema>, @Req() request: FastifyRequest) {
     return this.auth.login(body, userAgentOf(request));
+  }
+
+  @Post("refresh")
+  @HttpCode(200)
+  refresh(
+    @Body(new ZodValidationPipe(refreshTokenSchema)) body: z.output<typeof refreshTokenSchema>,
+    @Req() request: FastifyRequest,
+  ) {
+    return this.auth.refresh(body.refresh_token, userAgentOf(request));
+  }
+
+  @Post("logout")
+  @HttpCode(204)
+  async logout(@Body(new ZodValidationPipe(refreshTokenSchema)) body: z.output<typeof refreshTokenSchema>) {
+    await this.auth.logout(body.refresh_token);
   }
 
   @Get("me")
