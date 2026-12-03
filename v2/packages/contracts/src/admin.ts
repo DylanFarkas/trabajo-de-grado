@@ -2,6 +2,9 @@ import { z } from "zod";
 
 import {
   CATEGORY_ID_PATTERN,
+  CONTRIBUTION_BODY_MAX,
+  CONTRIBUTION_NOTE_MAX,
+  CONTRIBUTION_STATUSES,
   PLACE_ID_PATTERN,
   PLACE_KINDS,
   ROUTE_MIN_PUBLISHED_STOPS,
@@ -127,3 +130,53 @@ export const saveRouteSchema = z
     path: ["place_ids"],
   });
 export type SaveRouteInput = z.input<typeof saveRouteSchema>;
+
+// ---------------------------------------------------------------------------
+// Información (contributions) desde el panel
+// ---------------------------------------------------------------------------
+
+type Person = { full_name: string | null; email: string | null } | null;
+
+export type AdminContributionRow = {
+  id: number;
+  place_id: string;
+  body: string;
+  status: ContributionStatus;
+  active: boolean;
+  created_at: string;
+  place: { name: string } | null;
+  author: Person;
+};
+
+export type AdminContributionDetail = AdminContributionRow & {
+  review_note: string | null;
+  reviewed_at: string | null;
+  reviewer: Person;
+};
+
+/** El admin escribe sin el mínimo de 10 caracteres de la app, como en la v1. */
+export const adminContributionBodySchema = z
+  .string()
+  .trim()
+  .min(1, "La información necesita un texto.")
+  .max(CONTRIBUTION_BODY_MAX, `El texto admite hasta ${CONTRIBUTION_BODY_MAX} caracteres.`);
+
+export const adminCreateContributionSchema = z.object({
+  place_id: z.string().trim().regex(PLACE_ID_PATTERN, "Elige el espacio de esta información."),
+  body: adminContributionBodySchema,
+});
+
+export const adminUpdateContributionSchema = z.object({ body: adminContributionBodySchema });
+
+export const contributionActiveSchema = z.object({ active: z.boolean() });
+
+export const reviewContributionSchema = z.object({
+  status: z.enum(CONTRIBUTION_STATUSES),
+  review_note: z
+    .string()
+    .trim()
+    .max(CONTRIBUTION_NOTE_MAX, `La nota admite hasta ${CONTRIBUTION_NOTE_MAX} caracteres.`)
+    .nullish()
+    .transform((value) => value || null),
+});
+export type ReviewContributionInput = z.input<typeof reviewContributionSchema>;
