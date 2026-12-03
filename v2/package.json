@@ -1,0 +1,22 @@
+{
+  "name": "rutas-univalle-v2",
+  "private": true,
+  "description": "Rutas Univalle v2: app móvil, panel admin y API propia sobre PostgreSQL.",
+  "packageManager": "pnpm@12.26.0",
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "scripts": {
+    "build": "pnpm -r build",
+    "typecheck": "pnpm -r typecheck",
+    "lint": "pnpm -r lint",
+    "test": "pnpm -r test",
+    "db:up": "docker compose up -d db",
+    "db:down": "docker compose down",
+    "db:migrate": "pnpm --filter @rutas/api db:migrate",
+    "db:seed": "pnpm --filter @rutas/api db:seed",
+    "dev:api": "pnpm --filter @rutas/api dev",
+    "dev:admin": "pnpm --filter @rutas/admin dev",
+    "dev:mobile": "pnpm --filter @rutas/mobile start"
+  }
+}
