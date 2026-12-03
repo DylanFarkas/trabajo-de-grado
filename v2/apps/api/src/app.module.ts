@@ -2,6 +2,7 @@ import "./common/zod-locale.js";
 
 import { Module } from "@nestjs/common";
 import { APP_FILTER } from "@nestjs/core";
+import { ScheduleModule } from "@nestjs/schedule";
 
 import { AuthModule } from "./auth/auth.module.js";
 import { CampusModule } from "./campus/campus.module.js";
@@ -15,7 +16,18 @@ import { HealthModule } from "./health/health.module.js";
 import { RealtimeModule } from "./realtime/realtime.module.js";
 
 @Module({
-  imports: [ConfigModule, DatabaseModule, RealtimeModule, AuthModule, HealthModule, CatalogModule, CampusModule, ContributionsModule, ClosuresModule],
+  imports: [
+    ConfigModule,
+    DatabaseModule,
+    ScheduleModule.forRoot(),
+    RealtimeModule,
+    AuthModule,
+    HealthModule,
+    CatalogModule,
+    CampusModule,
+    ContributionsModule,
+    ClosuresModule,
+  ],
   providers: [{ provide: APP_FILTER, useClass: ApiExceptionFilter }],
 })
 export class AppModule {}
