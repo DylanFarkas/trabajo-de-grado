@@ -11,11 +11,11 @@ import {
   type ClosureVote,
   type ReportInput,
 } from "@/closures";
-import { supabase } from "@/supabase";
+import { subscribeClosureChanges } from "@/realtime";
 
 const REFRESH_EVERY_MS = 60_000;
 
-/** Cierres vivos y votos propios. Se refresca al abrir, por Realtime, cada minuto y al volver a la app. */
+/** Cierres vivos y votos propios. Se refresca al abrir, por el WebSocket del API, cada minuto y al volver a la app. */
 export function useCampusClosures(userId: string | null) {
   const [closures, setClosures] = useState<ActiveClosure[]>([]);
   const [myVotes, setMyVotes] = useState<Map<number, ClosureVote>>(new Map());
@@ -63,19 +63,14 @@ export function useCampusClosures(userId: string | null) {
         void refresh(true);
       }, 350);
     };
-    const channel = supabase
-      ? supabase
-          .channel("campus-closures", { config: { private: true } })
-          .on("broadcast", { event: "closures_changed" }, scheduleRealtimeRefresh)
-          .subscribe()
-      : null;
+    const unsubscribeRealtime = subscribeClosureChanges(scheduleRealtimeRefresh);
 
     return () => {
       cancelled = true;
       clearInterval(timer);
       if (realtimeTimer) clearTimeout(realtimeTimer);
       subscription.remove();
-      if (channel && supabase) void supabase.removeChannel(channel);
+      unsubscribeRealtime();
     };
   }, [userId, refresh]);
 
