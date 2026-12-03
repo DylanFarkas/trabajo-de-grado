@@ -1,6 +1,15 @@
 import { z } from "zod";
 
-import { CATEGORY_ID_PATTERN, PLACE_KINDS, TONES, type ContributionStatus, type PlaceKind, type Tone } from "./constants";
+import {
+  CATEGORY_ID_PATTERN,
+  PLACE_ID_PATTERN,
+  PLACE_KINDS,
+  ROUTE_MIN_PUBLISHED_STOPS,
+  TONES,
+  type ContributionStatus,
+  type PlaceKind,
+  type Tone,
+} from "./constants";
 
 /** Portada del panel. */
 export type AdminStats = {
@@ -75,3 +84,46 @@ export type UpdateCategoryInput = z.input<typeof updateCategorySchema>;
 
 export const moveCategorySchema = z.object({ direction: z.enum(["up", "down"]) });
 export type MoveCategoryInput = z.input<typeof moveCategorySchema>;
+
+// ---------------------------------------------------------------------------
+// Recorridos
+// ---------------------------------------------------------------------------
+
+export type AdminRouteRow = {
+  id: number;
+  name: string;
+  image_url: string | null;
+  published: boolean;
+  route_stops: { place_id: string }[];
+};
+
+export type AdminRouteDetail = {
+  id: number;
+  name: string;
+  description: string | null;
+  image_url: string | null;
+  published: boolean;
+  route_stops: { place_id: string; position: number }[];
+};
+
+/** Recorrido con sus paradas en orden. Publicar exige al menos dos lugares distintos. */
+export const saveRouteSchema = z
+  .object({
+    name: z.string().trim().min(1, "La ruta necesita un nombre.").max(200, "El nombre puede tener hasta 200 caracteres."),
+    description: z
+      .string()
+      .trim()
+      .max(2000, "La descripción puede tener hasta 2000 caracteres.")
+      .nullish()
+      .transform((value) => value || null),
+    published: z.boolean(),
+    place_ids: z
+      .array(z.string().regex(PLACE_ID_PATTERN, "Una de las paradas no es válida."))
+      .max(100)
+      .transform((ids) => [...new Set(ids)]),
+  })
+  .refine((route) => !route.published || route.place_ids.length >= ROUTE_MIN_PUBLISHED_STOPS, {
+    message: "Para publicar hacen falta al menos dos sitios distintos.",
+    path: ["place_ids"],
+  });
+export type SaveRouteInput = z.input<typeof saveRouteSchema>;

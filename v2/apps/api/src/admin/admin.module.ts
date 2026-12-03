@@ -3,6 +3,7 @@ import { Module } from "@nestjs/common";
 import { AdminCategoriesController } from "./admin-categories.controller.js";
 import { AdminPlacesController } from "./admin-places.controller.js";
 import { AdminRouteImagesController } from "./admin-route-images.controller.js";
+import { AdminRoutesController } from "./admin-routes.controller.js";
 import { AdminStatsController } from "./admin-stats.controller.js";
 import { AdminGuard } from "./admin.guard.js";
 
@@ -12,6 +13,7 @@ import { AdminGuard } from "./admin.guard.js";
     AdminStatsController,
     AdminPlacesController,
     AdminCategoriesController,
+    AdminRoutesController,
     AdminRouteImagesController,
   ],
   providers: [AdminGuard],
