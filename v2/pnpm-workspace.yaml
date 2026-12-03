@@ -4,4 +4,5 @@ packages:
 
 # Paquetes con scripts de instalación permitidos (pnpm no los corre por defecto).
 allowBuilds:
+  "@swc/core": true
   esbuild: true
