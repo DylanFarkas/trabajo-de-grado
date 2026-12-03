@@ -8,9 +8,18 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import type { Session } from "@supabase/supabase-js";
+import type { AuthTokens, AuthUser } from "@rutas/contracts";
 
-import { supabase } from "@/supabase";
+import { api, ApiError, isApiConfigured } from "@/api";
+import {
+  clearSession,
+  currentSession,
+  loadSession,
+  onSessionChange,
+  saveSession,
+  updateSessionUser,
+  type StoredSession,
+} from "@/session";
 
 export type UserProfile = {
   id: string;
@@ -21,7 +30,7 @@ export type UserProfile = {
 };
 
 type AuthContextValue = {
-  session: Session | null;
+  session: StoredSession | null;
   profile: UserProfile | null;
   loading: boolean;
   busy: boolean;
@@ -33,83 +42,35 @@ type AuthContextValue = {
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
-const CONFIRM_EMAIL_HINT =
-  "Supabase sigue pidiendo confirmar el correo. En Authentication → Providers → Email apaga Confirm email.";
+const MISSING_API = "Falta la configuración del API en la app (EXPO_PUBLIC_API_URL).";
 
-type ProfileRow = {
-  id: string;
-  email: string | null;
-  full_name: string | null;
-  avatar_url: string | null;
-  role: "user" | "admin";
-};
-
+/** El API ya responde en español; otros errores (sin red, etc.) caen al texto de respaldo. */
 function messageFromUnknown(error: unknown, fallback: string) {
+  if (error instanceof ApiError) return error.message;
   const raw = error instanceof Error ? error.message.trim() : "";
-  const lower = raw.toLowerCase();
-  if (lower.includes("invalid login credentials")) return "Correo o contraseña incorrectos.";
-  if (lower.includes("already registered")) return "Ya existe una cuenta con este correo. Entra con tu contraseña.";
-  if (lower.includes("email not confirmed")) return CONFIRM_EMAIL_HINT;
-  if (lower.includes("password should be") || lower.includes("password is known")) {
-    return "La contraseña debe tener al menos 6 caracteres.";
-  }
-  if (lower.includes("unable to validate email")) return "Revisa que el correo esté bien escrito.";
   return raw || fallback;
 }
 
-function profileFromSession(session: Session): UserProfile {
-  const meta = session.user.user_metadata ?? {};
+function toProfile(user: AuthUser): UserProfile {
   return {
-    id: session.user.id,
-    email: session.user.email ?? null,
-    fullName: typeof meta.full_name === "string" ? meta.full_name : typeof meta.name === "string" ? meta.name : null,
-    avatarUrl:
-      typeof meta.avatar_url === "string"
-        ? meta.avatar_url
-        : typeof meta.picture === "string"
-          ? meta.picture
-          : null,
-    role: "user",
+    id: user.id,
+    email: user.email,
+    fullName: user.full_name,
+    avatarUrl: user.avatar_url,
+    role: user.role === "admin" ? "admin" : "user",
   };
 }
 
-async function fetchProfile(userId: string): Promise<UserProfile | null> {
-  if (!supabase) return null;
-
-  for (let attempt = 0; attempt < 4; attempt += 1) {
-    const { data, error } = await supabase
-      .from("profiles")
-      .select("id, email, full_name, avatar_url, role")
-      .eq("id", userId)
-      .maybeSingle();
-
-    if (error) throw error;
-    if (data) {
-      const row = data as ProfileRow;
-      return {
-        id: row.id,
-        email: row.email,
-        fullName: row.full_name,
-        avatarUrl: row.avatar_url,
-        role: row.role === "admin" ? "admin" : "user",
-      };
-    }
-
-    await new Promise((resolve) => setTimeout(resolve, 350));
-  }
-
-  return null;
-}
-
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const [session, setSession] = useState<Session | null>(null);
+  const [session, setSession] = useState<StoredSession | null>(null);
   const [profile, setProfile] = useState<UserProfile | null>(null);
-  const [loading, setLoading] = useState(true);
+  // Sin API configurado no hay nada que cargar.
+  const [loading, setLoading] = useState(isApiConfigured);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const loadedUserId = useRef<string | null>(null);
 
-  const applySession = useCallback(async (next: Session | null) => {
+  const applySession = useCallback(async (next: StoredSession | null) => {
     setSession(next);
     if (!next) {
       loadedUserId.current = null;
@@ -117,58 +78,55 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       return;
     }
 
-    const fallback = profileFromSession(next);
-    setProfile((current) => (current?.id === next.user.id ? current : fallback));
+    setProfile(toProfile(next.user));
 
     if (loadedUserId.current === next.user.id) return;
     loadedUserId.current = next.user.id;
 
     try {
-      const row = await fetchProfile(next.user.id);
-      if (row) setProfile(row);
+      // Perfil al día (nombre o rol pudieron cambiar desde otro dispositivo o el CLI).
+      const user = await api<AuthUser>("/auth/me", { auth: "required" });
+      await updateSessionUser(user);
     } catch {
-      // El fallback de user_metadata cubre nombre y correo.
+      // Sin red se queda el perfil guardado con la sesión.
     }
   }, []);
 
   useEffect(() => {
-    if (!supabase) {
-      setLoading(false);
-      return;
-    }
+    if (!isApiConfigured()) return;
 
     let cancelled = false;
-    void supabase.auth.getSession().then(({ data }) => {
+    void loadSession().then((stored) => {
       if (cancelled) return;
-      void applySession(data.session).finally(() => {
+      void applySession(stored).finally(() => {
         if (!cancelled) setLoading(false);
       });
     });
 
-    const { data: subscription } = supabase.auth.onAuthStateChange((_event, next) => {
+    const unsubscribe = onSessionChange((next) => {
       void applySession(next);
     });
 
     return () => {
       cancelled = true;
-      subscription.subscription.unsubscribe();
+      unsubscribe();
     };
   }, [applySession]);
 
   const signIn = useCallback(async (email: string, password: string) => {
     setError(null);
-    if (!supabase) {
-      setError("Falta la configuración de Supabase en la app.");
+    if (!isApiConfigured()) {
+      setError(MISSING_API);
       return;
     }
 
     setBusy(true);
     try {
-      const { error: signInError } = await supabase.auth.signInWithPassword({
-        email: email.trim().toLowerCase(),
-        password,
+      const tokens = await api<AuthTokens>("/auth/login", {
+        method: "POST",
+        body: { email: email.trim().toLowerCase(), password, client: "mobile" },
       });
-      if (signInError) throw signInError;
+      await saveSession(tokens);
     } catch (caught) {
       setError(messageFromUnknown(caught, "No se pudo iniciar sesión."));
     } finally {
@@ -178,28 +136,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const signUp = useCallback(async (email: string, password: string, fullName?: string) => {
     setError(null);
-    if (!supabase) {
-      setError("Falta la configuración de Supabase en la app.");
+    if (!isApiConfigured()) {
+      setError(MISSING_API);
       return;
     }
 
-    const normalized = email.trim().toLowerCase();
     const name = fullName?.trim();
     setBusy(true);
     try {
-      const { data, error: signUpError } = await supabase.auth.signUp({
-        email: normalized,
-        password,
-        options: name ? { data: { full_name: name } } : undefined,
+      // Sin confirmación de correo: el registro ya deja la sesión iniciada.
+      const tokens = await api<AuthTokens>("/auth/register", {
+        method: "POST",
+        body: { email: email.trim().toLowerCase(), password, full_name: name || null, client: "mobile" },
       });
-      if (signUpError) throw signUpError;
-      if (data.session) return;
-
-      const { error: signInError } = await supabase.auth.signInWithPassword({
-        email: normalized,
-        password,
-      });
-      if (signInError) throw new Error(CONFIRM_EMAIL_HINT);
+      await saveSession(tokens);
     } catch (caught) {
       setError(messageFromUnknown(caught, "No se pudo crear la cuenta."));
     } finally {
@@ -209,10 +159,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const signOut = useCallback(async () => {
     setError(null);
-    if (!supabase) return;
-    const { error: signOutError } = await supabase.auth.signOut();
-    if (signOutError) {
-      setError(signOutError.message);
+    const stored = currentSession();
+    try {
+      if (stored) {
+        await api("/auth/logout", { method: "POST", body: { refresh_token: stored.refreshToken }, timeoutMs: 5_000 });
+      }
+    } catch {
+      // Sin red igual se cierra en el teléfono; el refresh token vence solo.
+    } finally {
+      await clearSession();
     }
   }, []);
 
