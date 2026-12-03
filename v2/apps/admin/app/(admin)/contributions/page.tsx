@@ -7,28 +7,14 @@ import {
 import { QueryError } from "@/components/catalog/query-error";
 import { PageHeader } from "@/components/layout/page-header";
 import { buttonClass } from "@/components/ui/button";
-import { createClient } from "@/lib/supabase/server";
+import type { AdminContributionRow } from "@rutas/contracts";
 
-type Row = {
-  id: number;
-  place_id: string;
-  body: string;
-  status: string;
-  active: boolean;
-  created_at: string;
-  place: { name: string } | null;
-  author: { full_name: string | null; email: string | null } | null;
-};
+import { apiOrError } from "@/lib/api";
+
+type Row = AdminContributionRow;
 
 export default async function ContributionsPage() {
-  const supabase = await createClient();
-  const { data, error } = await supabase
-    .from("contributions")
-    .select(
-      "id, place_id, body, status, active, created_at, place:places(name), author:profiles!author_id(full_name, email)",
-    )
-    .order("created_at", { ascending: false })
-    .overrideTypes<Row[], { merge: false }>();
+  const { data, error } = await apiOrError<Row[]>("/admin/contributions");
 
   const rows: ContributionRow[] = (data ?? []).map((row) => ({
     id: row.id,
@@ -52,7 +38,7 @@ export default async function ContributionsPage() {
           Agregar información
         </Link>
       </PageHeader>
-      <QueryError message={error?.message} />
+      <QueryError message={error} />
       <ContributionsTable rows={rows} />
     </>
   );

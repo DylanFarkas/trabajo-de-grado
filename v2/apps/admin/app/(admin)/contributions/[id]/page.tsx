@@ -10,21 +10,11 @@ import { Field } from "@/components/ui/field";
 import { Textarea } from "@/components/ui/input";
 import { CONTRIBUTION_NOTE_MAX, contributionStatusLabel } from "@/lib/catalog";
 import { formatDate } from "@/lib/format";
-import { createClient } from "@/lib/supabase/server";
+import type { AdminContributionDetail } from "@rutas/contracts";
 
-type Detail = {
-  id: number;
-  place_id: string;
-  body: string;
-  status: string;
-  active: boolean;
-  review_note: string | null;
-  created_at: string;
-  reviewed_at: string | null;
-  place: { name: string } | null;
-  author: { full_name: string | null; email: string | null } | null;
-  reviewer: { full_name: string | null; email: string | null } | null;
-};
+import { apiOrNull } from "@/lib/api";
+
+type Detail = AdminContributionDetail;
 
 const cardClass = "grid gap-4 rounded-2xl bg-[#ffffff] border border-zinc-200 dark:border-none p-6 dark:bg-[#171717]";
 
@@ -37,15 +27,7 @@ export default async function ContributionPage({
   const numericId = Number(id);
   if (!Number.isInteger(numericId)) notFound();
 
-  const supabase = await createClient();
-  const { data } = await supabase
-    .from("contributions")
-    .select(
-      "id, place_id, body, status, active, review_note, created_at, reviewed_at, place:places(name), author:profiles!author_id(full_name, email), reviewer:profiles!reviewer_id(full_name, email)",
-    )
-    .eq("id", numericId)
-    .maybeSingle()
-    .overrideTypes<Detail, { merge: false }>();
+  const data = await apiOrNull<Detail>(`/admin/contributions/${numericId}`);
   if (!data) notFound();
 
   const person = (row: Detail["author"]) => row?.full_name ?? row?.email ?? "—";

@@ -259,59 +259,48 @@ function revalidateContribution(placeId: string) {
 
 /** Crea (ya publicada) o edita información contextual de un espacio. */
 export async function saveContribution(formData: FormData) {
-  const { profile } = await adminSession();
-  const supabase = await createClient();
+  await adminSession();
   const fields = contributionFields(formData);
   const rawId = String(formData.get("id") ?? "").trim();
 
   if (!rawId) {
     const placeId = String(formData.get("place_id") ?? "").trim();
     if (!placeId) throw new Error("Elige el espacio de esta información.");
-    const { data, error } = await supabase
-      .from("contributions")
-      .insert({ place_id: placeId, author_id: profile.id, status: "approved", ...fields })
-      .select("id")
-      .single();
-    if (error) throw new Error(error.message);
+    const { id } = await api<{ id: number }>("/admin/contributions", {
+      method: "POST",
+      body: { place_id: placeId, body: fields.body },
+    });
     revalidateContribution(placeId);
-    redirect(`/contributions/${data.id}`);
+    redirect(`/contributions/${id}`);
   }
 
   const id = Number(rawId);
   if (!Number.isFinite(id)) throw new Error("La información no existe.");
-  const { data, error } = await supabase
-    .from("contributions")
-    .update(fields)
-    .eq("id", id)
-    .select("place_id")
-    .single();
-  if (error) throw new Error(error.message);
-  revalidateContribution(data.place_id);
+  const { place_id } = await api<{ place_id: string }>(`/admin/contributions/${id}`, {
+    method: "PATCH",
+    body: { body: fields.body },
+  });
+  revalidateContribution(place_id);
   redirect(`/contributions/${id}`);
 }
 
-/** Oculta o muestra el texto en la ficha. No cambia si está publicado, pendiente o rechazado. */
 export async function setContributionActive(formData: FormData) {
-  const supabase = await adminClient();
+  await adminSession();
   const id = Number(formData.get("id"));
   const active = formData.get("active") === "on";
   if (!Number.isFinite(id)) throw new Error("La información no existe.");
 
-  const { data, error } = await supabase
-    .from("contributions")
-    .update({ active })
-    .eq("id", id)
-    .select("place_id")
-    .single();
-  if (error) throw new Error(error.message);
-  revalidateContribution(data.place_id);
+  const { place_id } = await api<{ place_id: string }>(`/admin/contributions/${id}/active`, {
+    method: "PATCH",
+    body: { active },
+  });
+  revalidateContribution(place_id);
   revalidatePath(`/contributions/${id}`);
   redirect(`/contributions/${id}`);
 }
 
-/** Aprueba, rechaza o devuelve a pendiente. La base registra quién y cuándo. */
 export async function reviewContribution(formData: FormData) {
-  const supabase = await adminClient();
+  await adminSession();
   const id = Number(formData.get("id"));
   const decision = String(formData.get("decision") ?? "");
   const note = String(formData.get("review_note") ?? "").trim();
@@ -322,30 +311,26 @@ export async function reviewContribution(formData: FormData) {
     throw new Error(`La nota admite hasta ${CONTRIBUTION_NOTE_MAX} caracteres.`);
   }
 
-  const { data, error } = await supabase
-    .from("contributions")
-    .update({ status: decision, review_note: note || null })
-    .eq("id", id)
-    .select("place_id")
-    .single();
-  if (error) throw new Error(error.message);
-  revalidateContribution(data.place_id);
+  // El API fija revisor y fecha (o los limpia si vuelve a pendiente).
+  const { place_id } = await api<{ place_id: string }>(`/admin/contributions/${id}/review`, {
+    method: "POST",
+    body: { status: decision, review_note: note || null },
+  });
+  revalidateContribution(place_id);
   redirect("/contributions");
 }
 
 export async function deleteContribution(formData: FormData) {
-  const supabase = await adminClient();
+  await adminSession();
   const id = Number(formData.get("id"));
   if (!Number.isFinite(id)) throw new Error("La información no existe.");
-  const { data, error } = await supabase
-    .from("contributions")
-    .delete()
-    .eq("id", id)
-    .select("place_id")
-    .maybeSingle();
-  if (error) throw new Error(error.message);
-  if (data) revalidateContribution(data.place_id);
-  else revalidatePath("/contributions");
+  try {
+    const { place_id } = await api<{ place_id: string }>(`/admin/contributions/${id}`, { method: "DELETE" });
+    revalidateContribution(place_id);
+  } catch (error) {
+    if (!(error instanceof ApiError && error.status === 404)) throw error;
+    revalidatePath("/contributions");
+  }
   redirect("/contributions");
 }
 
