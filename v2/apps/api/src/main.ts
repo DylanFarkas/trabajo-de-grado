@@ -3,11 +3,15 @@ import { FastifyAdapter, type NestFastifyApplication } from "@nestjs/platform-fa
 
 import { AppModule } from "./app.module.js";
 import { ENV } from "./config/config.module.js";
-import { loadDotEnv, type Env } from "./config/env.js";
+import { loadDotEnv, parseEnv, type Env } from "./config/env.js";
 
 async function bootstrap() {
   loadDotEnv();
-  const app = await NestFactory.create<NestFastifyApplication>(AppModule, new FastifyAdapter());
+  const { TRUST_PROXY } = parseEnv();
+  const app = await NestFactory.create<NestFastifyApplication>(
+    AppModule,
+    new FastifyAdapter({ trustProxy: TRUST_PROXY }),
+  );
   app.enableShutdownHooks();
 
   const env = app.get<Env>(ENV);

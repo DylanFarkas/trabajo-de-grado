@@ -12,6 +12,16 @@ export const envSchema = z.object({
   REFRESH_TOKEN_TTL_DAYS: z.coerce.number().int().min(1).default(30),
   /** Un refresh token rotado hace menos de esto se puede volver a usar (peticiones en paralelo). */
   REFRESH_REUSE_GRACE_SECONDS: z.coerce.number().int().min(0).default(30),
+
+  /** Peticiones de auth por IP y minuto. */
+  AUTH_RATE_LIMIT_PER_MINUTE: z.coerce.number().int().min(1).default(30),
+  /** Intentos de login o registro por correo e IP cada 15 minutos. */
+  AUTH_ACCOUNT_LIMIT_PER_15_MINUTES: z.coerce.number().int().min(1).default(10),
+  /** Confiar en X-Forwarded-For (API detrás de un proxy inverso o del admin). */
+  TRUST_PROXY: z
+    .enum(["true", "false"])
+    .default("false")
+    .transform((value) => value === "true"),
 });
 
 export type Env = z.infer<typeof envSchema>;

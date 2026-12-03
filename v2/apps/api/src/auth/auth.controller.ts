@@ -1,5 +1,6 @@
 import { loginSchema, refreshTokenSchema, registerSchema } from "@rutas/contracts";
 import { Body, Controller, Get, HttpCode, Post, Req, UseGuards } from "@nestjs/common";
+import { SkipThrottle, ThrottlerGuard } from "@nestjs/throttler";
 import type { FastifyRequest } from "fastify";
 import type { z } from "zod";
 
@@ -14,6 +15,7 @@ export function userAgentOf(request: FastifyRequest): string | null {
 }
 
 @Controller("auth")
+@UseGuards(ThrottlerGuard)
 export class AuthController {
   constructor(private readonly auth: AuthService) {}
 
@@ -47,7 +49,9 @@ export class AuthController {
     await this.auth.logout(body.refresh_token);
   }
 
+  /** Sin límite: el admin lo consulta en cada página desde su servidor. */
   @Get("me")
+  @SkipThrottle({ default: true, account: true })
   @UseGuards(AuthGuard)
   me(@CurrentUser() user: RequestUser) {
     return this.auth.me(user.id);
