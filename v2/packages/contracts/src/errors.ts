@@ -12,6 +12,7 @@ export const ERROR_CODES = [
   "not_found",
   "conflict",
   "rate_limited",
+  "unavailable",
   "internal",
   // Auth
   "invalid_credentials",

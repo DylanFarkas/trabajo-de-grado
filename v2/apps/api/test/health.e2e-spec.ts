@@ -22,4 +22,10 @@ describe("GET /health", () => {
     expect(response.statusCode).toBe(200);
     expect(response.json()).toEqual({ status: "ok", database: "ok" });
   });
+
+  it("una ruta que no existe responde con el sobre de error", async () => {
+    const response = await app.inject({ method: "GET", url: "/no-existe" });
+    expect(response.statusCode).toBe(404);
+    expect(response.json()).toMatchObject({ statusCode: 404, code: "not_found" });
+  });
 });

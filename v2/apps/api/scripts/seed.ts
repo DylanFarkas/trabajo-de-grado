@@ -17,7 +17,7 @@ export function apiRoot() {
  */
 export async function runSqlSeeds(databaseUrl: string, log: (line: string) => void = () => {}) {
   const folder = path.join(apiRoot(), "seeds", "sql");
-  const files = (await readdir(folder)).filter((name) => name.endsWith(".sql")).sort();
+  const files = (await readdir(folder)).filter((name) => name.endsWith(".sql")).toSorted();
   const pool = createPool(databaseUrl);
   const client = await pool.connect();
   try {
@@ -29,7 +29,7 @@ export async function runSqlSeeds(databaseUrl: string, log: (line: string) => vo
         await client.query("commit");
       } catch (error) {
         await client.query("rollback");
-        throw new Error(`Falló la semilla ${file}: ${(error as Error).message}`);
+        throw new Error(`Falló la semilla ${file}: ${(error as Error).message}`, { cause: error });
       }
       log(`✓ ${file}`);
     }
