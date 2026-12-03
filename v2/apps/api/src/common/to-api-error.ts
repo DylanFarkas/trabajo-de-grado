@@ -38,7 +38,8 @@ export function toApiError(exception: unknown): ApiErrorBody {
   }
 
   if (exception instanceof ZodError) {
-    return body(HttpStatus.BAD_REQUEST, "validation", GENERIC[400]!.message, {
+    const first = exception.issues[0]?.message;
+    return body(HttpStatus.BAD_REQUEST, "validation", first ?? GENERIC[400]!.message, {
       issues: exception.issues.map((issue) => ({ path: issue.path.join("."), message: issue.message })),
     });
   }

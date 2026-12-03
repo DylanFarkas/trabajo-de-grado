@@ -5,6 +5,13 @@ export const envSchema = z.object({
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
   PORT: z.coerce.number().int().positive().default(4000),
   DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }),
+
+  /** Secreto HS256 de los access tokens. Genera uno con `openssl rand -base64 48`. */
+  JWT_SECRET: z.string().min(32, "JWT_SECRET debe tener al menos 32 caracteres."),
+  JWT_ACCESS_TTL_SECONDS: z.coerce.number().int().min(60).default(900),
+  REFRESH_TOKEN_TTL_DAYS: z.coerce.number().int().min(1).default(30),
+  /** Un refresh token rotado hace menos de esto se puede volver a usar (peticiones en paralelo). */
+  REFRESH_REUSE_GRACE_SECONDS: z.coerce.number().int().min(0).default(30),
 });
 
 export type Env = z.infer<typeof envSchema>;
