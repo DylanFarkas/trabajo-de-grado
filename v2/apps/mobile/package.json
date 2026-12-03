@@ -19,6 +19,7 @@
     "expo-linking": "~58.0.15",
     "expo-location": "~58.0.20",
     "expo-router": "~58.0.29",
+    "expo-secure-store": "~58.0.3",
     "expo-splash-screen": "~58.0.12",
     "expo-status-bar": "~58.0.4",
     "expo-symbols": "~58.0.4",
@@ -37,6 +38,7 @@
     "uniwind": "^1.12.0"
   },
   "devDependencies": {
+    "@rutas/contracts": "workspace:*",
     "@tailwindcss/postcss": "^4.3.3",
     "@types/react": "~19.3.0",
     "eslint": "^9.0.0",

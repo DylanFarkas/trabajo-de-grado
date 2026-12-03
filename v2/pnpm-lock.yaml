@@ -314,6 +314,9 @@ importers:
       expo-router:
         specifier: ~58.0.29
         version: 58.0.34(1140f09f221918d26e7ee55d249d41d3)
+      expo-secure-store:
+        specifier: ~58.0.3
+        version: 58.0.3(expo@58.1.1)
       expo-splash-screen:
         specifier: ~58.0.12
         version: 58.0.15(expo@58.1.1)(supports-color@8.1.1)(typescript@6.0.3)
@@ -363,6 +366,9 @@ importers:
         specifier: ^1.12.0
         version: 1.14.0(@expo/metro-config@58.0.25(expo@58.1.1)(supports-color@8.1.1)(typescript@6.0.3))(metro-cache@0.88.1(supports-color@8.1.1))(metro-transform-worker@0.88.1(supports-color@8.1.1))(metro@0.88.1(supports-color@8.1.1))(react-native@0.88.1(@babel/core@7.29.17(supports-color@8.1.1))(@react-native/metro-config@0.88.1(@babel/core@7.29.17(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.3.3)(react@19.3.0)(supports-color@8.1.1))(react@19.3.0)(tailwindcss@4.3.5)
     devDependencies:
+      '@rutas/contracts':
+        specifier: workspace:*
+        version: link:../../packages/contracts
       '@tailwindcss/postcss':
         specifier: ^4.3.3
         version: 4.3.5
@@ -4241,6 +4247,11 @@ packages:
         optional: true
       react-server-dom-webpack:
         optional: true
+
+  expo-secure-store@58.0.3:
+    resolution: {integrity: sha512-RpubZfqJREEcwKbx3HFoWbtDd31t+yESMj7Ei5/mGQp5vViwUBzL4nUCZRLFyt+O690mT8We7dDtIUZeIk6LbQ==}
+    peerDependencies:
+      expo: '*'
 
   expo-server@58.1.1:
     resolution: {integrity: sha512-8ide8YcjOorxVBgTDokQwtq0u3etk/a01pixnosN3SdNVNerDsx3EwoQM47WYUSEn7KEQFh8r85auyvYRkbyQQ==}
@@ -10420,6 +10431,10 @@ snapshots:
     transitivePeerDependencies:
       - '@types/react'
       - '@types/react-dom'
+
+  expo-secure-store@58.0.3(expo@58.1.1):
+    dependencies:
+      expo: 58.1.1(834779fad2ae23286880ff74a87d9b6a)
 
   expo-server@58.1.1: {}
 
