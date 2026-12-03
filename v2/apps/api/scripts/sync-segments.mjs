@@ -1,15 +1,16 @@
 #!/usr/bin/env node
-// Copia los tramos cerrables de la app (aristas OSM y pasillos) a public/campus/segments.geojson.
-// Usa las mismas claves que app/src/routing/graph.ts: osm:<id_segmento> y pasillo:<id_pasillo>.
-// `--check` no escribe: falla si el archivo del panel quedó desactualizado.
+// Copia los tramos cerrables de la app (aristas OSM y pasillos) a seeds/segments.geojson del API.
+// Usa las mismas claves que apps/mobile/src/routing/graph.ts: osm:<id_segmento> y pasillo:<id_pasillo>.
+// `pnpm db:seed` carga ese archivo en campus_segments, que sirve GET /campus/segments al mapa del panel.
+// `--check` no escribe: falla si el archivo quedó desactualizado respecto al GeoJSON de la app.
 
 import { readFile, writeFile, mkdir } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const here = dirname(fileURLToPath(import.meta.url));
-const geojsonDir = resolve(here, "../../app/assets/geojson");
-const outFile = resolve(here, "../public/campus/segments.geojson");
+const geojsonDir = resolve(here, "../../mobile/assets/geojson");
+const outFile = resolve(here, "../seeds/segments.geojson");
 const check = process.argv.includes("--check");
 
 const VEHICLE_HIGHWAYS = new Set([
@@ -111,12 +112,12 @@ const body = `${JSON.stringify({ type: "FeatureCollection", features })}\n`;
 if (check) {
   const current = await readFile(outFile, "utf8").catch(() => "");
   if (current !== body) {
-    console.error("public/campus/segments.geojson está desactualizado. Ejecuta: node scripts/sync-segments.mjs");
+    console.error("seeds/segments.geojson está desactualizado. Ejecuta: pnpm segments:sync");
     process.exit(1);
   }
   console.log(`segments.geojson al día (${features.length} tramos).`);
 } else {
   await mkdir(dirname(outFile), { recursive: true });
   await writeFile(outFile, body);
-  console.log(`Escribí ${features.length} tramos en public/campus/segments.geojson.`);
+  console.log(`Escribí ${features.length} tramos en seeds/segments.geojson.`);
 }

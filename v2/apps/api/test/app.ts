@@ -3,7 +3,7 @@ import { FastifyAdapter, type NestFastifyApplication } from "@nestjs/platform-fa
 import { Test } from "@nestjs/testing";
 import { sql } from "drizzle-orm";
 
-import { runSqlSeeds } from "../scripts/seed.js";
+import { runSeeds } from "../scripts/seed.js";
 import { AppModule } from "../src/app.module.js";
 import type { Database } from "../src/database/client.js";
 import { DB } from "../src/database/database.module.js";
@@ -24,7 +24,7 @@ export async function createTestApp(): Promise<TestApp> {
   return { app, db, close: () => app.close() };
 }
 
-/** Vacía todas las tablas y vuelve a sembrar el catálogo. */
+/** Vacía todas las tablas y vuelve a sembrar el catálogo y los tramos. */
 export async function resetDatabase(db: Database) {
   await db.execute(sql`
     truncate table
@@ -33,5 +33,5 @@ export async function resetDatabase(db: Database) {
       refresh_tokens, users
     restart identity cascade
   `);
-  await runSqlSeeds(process.env.DATABASE_URL!);
+  await runSeeds(process.env.DATABASE_URL!);
 }

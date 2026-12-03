@@ -17,7 +17,9 @@
     "db:seed": "tsx scripts/seed.ts",
     "user:create": "tsx scripts/users.ts create",
     "user:role": "tsx scripts/users.ts role",
-    "user:reset-password": "tsx scripts/users.ts reset-password"
+    "user:reset-password": "tsx scripts/users.ts reset-password",
+    "segments:sync": "node scripts/sync-segments.mjs",
+    "segments:check": "node scripts/sync-segments.mjs --check"
   },
   "dependencies": {
     "@nestjs/common": "^12.6.3",
