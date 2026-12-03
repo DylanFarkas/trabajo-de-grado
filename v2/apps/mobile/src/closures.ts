@@ -1,12 +1,13 @@
+import type { ActiveClosureRow, MyClosureRow, MyClosureVoteRow } from "@rutas/contracts";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 
+import { api, ApiError } from "@/api";
 import {
   NO_CLOSURES,
   isSegmentKey,
   type ClosureImpact,
   type SegmentKey,
 } from "@/routing/graph";
-import { supabase } from "@/supabase";
 
 export const CLOSURE_DESCRIPTION_MIN = 10;
 export const CLOSURE_DESCRIPTION_MAX = 500;
@@ -92,60 +93,21 @@ type ClosureCache = {
   closures: ActiveClosure[];
 };
 
-type ActiveRow = {
-  id: number;
-  source: ActiveClosure["source"];
-  category: ClosureCategory;
-  description: string;
-  status: ActiveClosure["status"];
-  estimated_hours: number | null;
-  confirm_score: number;
-  deny_score: number;
-  last_confirmed_at: string | null;
-  expires_at: string;
-  created_at: string;
-  reported_by?: string;
-  closure_segments: { segment_key: string }[];
-};
+/** Fila de GET /closures/active. `mine` lo calcula el API: ya no se publica quién reportó. */
+type ActiveRow = ActiveClosureRow;
 
-type OwnRow = {
-  id: number;
-  category: ClosureCategory;
-  description: string;
-  status: ClosureStatus;
-  on_site_report: boolean;
-  confirm_score: number;
-  deny_score: number;
-  review_note: string | null;
-  expires_at: string;
-  created_at: string;
-  closure_segments: { segment_key: string }[];
-};
+type OwnRow = MyClosureRow;
 
-function client() {
-  if (!supabase) throw new Error("Falta la configuración de Supabase en la app.");
-  return supabase;
-}
-
-function friendlyError(error: { code?: string; message: string; details?: string | null }): Error {
-  const detail = error.details?.trim();
-  switch (error.message) {
-    case "closure_overlap":
-      return Object.assign(new Error("Ese tramo ya tiene un reporte activo. Valídalo en lugar de crear otro."), {
-        closureId: Number(detail) || null,
-      });
-    case "closure_limit":
-    case "closure_own_vote":
-    case "closure_resolved":
-    case "closure_not_found":
-    case "closure_segments":
-    case "closure_expiry":
-    case "closure_transition":
-      return new Error(detail || "No se pudo guardar el reporte.");
+/** Los códigos son los mismos que lanzaban los triggers de la v1; el mensaje ya viene en español. */
+function friendlyError(error: unknown): Error {
+  if (!(error instanceof ApiError)) return error instanceof Error ? error : new Error(String(error));
+  if (error.code === "closure_overlap") {
+    return Object.assign(new Error("Ese tramo ya tiene un reporte activo. Valídalo en lugar de crear otro."), {
+      closureId: Number(error.details?.closure_id) || null,
+    });
   }
-  if (error.code === "42501") return new Error("No tienes permiso para hacer esto. Vuelve a iniciar sesión.");
-  if (error.code === "23514") return new Error("Revisa la descripción: entre 10 y 500 caracteres.");
-  return new Error(error.message);
+  if (error.status === 401) return new Error("No tienes permiso para hacer esto. Vuelve a iniciar sesión.");
+  return new Error(error.message || "No se pudo guardar el reporte.");
 }
 
 /** Id del cierre que ya cubre el tramo, cuando el reporte choca con otro. */
@@ -168,7 +130,7 @@ function toActive(row: ActiveRow, userId: string | null): ActiveClosure {
     expiresAt: row.expires_at,
     createdAt: row.created_at,
     segmentKeys: row.closure_segments.map((s) => s.segment_key).filter(isSegmentKey),
-    mine: userId != null && row.reported_by === userId,
+    mine: userId != null && row.mine,
   };
 }
 
@@ -210,17 +172,13 @@ export async function fetchActiveClosures(
     }
   }
 
-  const columns =
-    "id, source, category, description, status, estimated_hours, confirm_score, deny_score, last_confirmed_at, expires_at, created_at, closure_segments(segment_key)";
-  const statuses = userId ? ["candidate", "provisional", "confirmed"] : ["provisional", "confirmed"];
-  const { data, error } = await client()
-    .from("road_closures")
-    .select(userId ? `${columns}, reported_by` : columns)
-    .in("status", statuses)
-    .gt("expires_at", new Date().toISOString())
-    .order("created_at", { ascending: false })
-    .overrideTypes<ActiveRow[], { merge: false }>();
-  if (error) throw friendlyError(error);
+  // Con sesión el API incluye los candidatos; sin sesión, solo provisionales y confirmados.
+  let data: ActiveRow[];
+  try {
+    data = await api<ActiveRow[]>("/closures/active", { auth: userId ? "optional" : "none" });
+  } catch (error) {
+    throw friendlyError(error);
+  }
 
   const closures = (data ?? []).map((row) => toActive(row, userId)).filter((c) => c.segmentKeys.length > 0);
   const cache: ClosureCache = { fetchedAt: Date.now(), userId, closures };
@@ -268,65 +226,64 @@ export type ReportInput = {
 
 /** Crea el reporte y devuelve su id. El estado inicial lo decide la base. */
 export async function reportClosure(input: ReportInput): Promise<number> {
-  const { data, error } = await client().rpc("report_closure", {
-    p_segment_keys: input.segmentKeys,
-    p_category: input.category,
-    p_description: input.description.trim(),
-    p_on_site: input.onSite,
-    p_position_source: input.positionSource,
-    p_estimated_hours: input.estimatedHours,
-  });
-  if (error) throw friendlyError(error);
-  return Number(data);
+  try {
+    const { id } = await api<{ id: number }>("/closures", {
+      method: "POST",
+      auth: "required",
+      body: {
+        segment_keys: input.segmentKeys,
+        category: input.category,
+        description: input.description.trim(),
+        on_site: input.onSite,
+        position_source: input.positionSource,
+        estimated_hours: input.estimatedHours,
+      },
+    });
+    return Number(id);
+  } catch (error) {
+    throw friendlyError(error);
+  }
 }
 
 /** Vota o cambia el voto. Cada voto recalcula el estado del cierre en la base. */
 export async function voteClosure(
   closureId: number,
-  userId: string,
+  _userId: string,
   vote: ClosureVote,
   onSite: boolean,
   positionSource: "simulated" | "gps",
 ) {
-  const { error } = await client()
-    .from("closure_votes")
-    .upsert(
-      {
-        closure_id: closureId,
-        voter_id: userId,
-        vote,
-        on_site: onSite,
-        position_source: positionSource,
-      },
-      { onConflict: "closure_id,voter_id" },
-    );
-  if (error) throw friendlyError(error);
+  // El votante sale del token; `_userId` se conserva en la firma por compatibilidad.
+  try {
+    await api(`/closures/${closureId}/vote`, {
+      method: "PUT",
+      auth: "required",
+      body: { vote, on_site: onSite, position_source: positionSource },
+    });
+  } catch (error) {
+    throw friendlyError(error);
+  }
 }
 
 /** Voto propio por cierre. */
-export async function fetchMyVotes(userId: string): Promise<Map<number, ClosureVote>> {
-  const { data, error } = await client()
-    .from("closure_votes")
-    .select("closure_id, vote")
-    .eq("voter_id", userId)
-    .overrideTypes<{ closure_id: number; vote: ClosureVote }[], { merge: false }>();
-  if (error) throw friendlyError(error);
+export async function fetchMyVotes(_userId: string): Promise<Map<number, ClosureVote>> {
+  let data: MyClosureVoteRow[];
+  try {
+    data = await api<MyClosureVoteRow[]>("/me/closure-votes", { auth: "required" });
+  } catch (error) {
+    throw friendlyError(error);
+  }
   return new Map((data ?? []).map((row) => [row.closure_id, row.vote]));
 }
 
 /** Todos los reportes del usuario, en cualquier estado. */
-export async function fetchMyReports(userId: string): Promise<MyReport[]> {
-  const { data, error } = await client()
-    .from("road_closures")
-    .select(
-      "id, category, description, status, on_site_report, confirm_score, deny_score, review_note, expires_at, created_at, closure_segments(segment_key)",
-    )
-    .eq("reported_by", userId)
-    .eq("source", "community")
-    .order("created_at", { ascending: false })
-    .limit(50)
-    .overrideTypes<OwnRow[], { merge: false }>();
-  if (error) throw friendlyError(error);
+export async function fetchMyReports(_userId: string): Promise<MyReport[]> {
+  let data: OwnRow[];
+  try {
+    data = await api<OwnRow[]>("/me/closures", { auth: "required" });
+  } catch (error) {
+    throw friendlyError(error);
+  }
   return (data ?? []).map((row) => ({
     id: row.id,
     category: row.category,
