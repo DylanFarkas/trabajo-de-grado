@@ -31,6 +31,7 @@
     "@nestjs/websockets": "^12.6.3",
     "@node-rs/argon2": "^2.2.2",
     "@rutas/contracts": "workspace:*",
+    "cloudinary": "^2.11.0",
     "drizzle-orm": "^0.45.4",
     "fastify": "5.12.8",
     "jose": "^6.2.19",

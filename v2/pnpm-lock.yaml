@@ -275,6 +275,9 @@ importers:
       '@rutas/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
+      cloudinary:
+        specifier: ^2.11.0
+        version: 2.11.0
       drizzle-orm:
         specifier: ^0.45.4
         version: 0.45.4(@types/pg@8.23.1)(pg@8.23.1)
