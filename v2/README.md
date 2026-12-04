@@ -21,6 +21,7 @@ v2/
 | Tiempo real | Supabase Broadcast | WebSocket `/ws` del API |
 | Vencimiento de cierres | `pg_cron` | `@nestjs/schedule` |
 | Miniaturas | Cloudinary desde el admin | Cloudinary desde el API (el secreto ya no está en el panel) |
+| Calles (ORS/OSRM) y asistente (DeepSeek) | Desde la app, con claves `EXPO_PUBLIC_*` en el bundle | `POST /directions/street` y `POST /assistant/intent`; las claves solo en el API |
 
 ## Requisitos
 

@@ -33,6 +33,8 @@ La app móvil y el panel de la v2 son **copias** de la v1: misma interfaz, misma
 | `contributions` | `GET /places/:id/contributions`, `POST /contributions`, `GET/PATCH/DELETE /me/contributions[/:id]` |
 | `closures` | `GET /closures/active`, `POST /closures`, `PUT /closures/:id/vote`, `GET /me/closure-votes`, `GET /me/closures` |
 | `realtime` | WebSocket `/ws`: solo envía `{"event":"closures_changed"}` |
+| `directions` | `POST /directions/street`: tramo de calle con ORS (`api.heigit.org/openrouteservice`) y respaldo OSRM |
+| `assistant` | `POST /assistant/intent`: prompt del asistente + DeepSeek; devuelve el JSON del modelo |
 | `admin` | `/admin/stats`, `/admin/places`, `/admin/categories`, `/admin/routes` (+ `/image`), `/admin/contributions`, `/admin/closures` |
 
 - **Errores:** siempre `{ statusCode, code, message, details? }` (`common/to-api-error.ts`). Los clientes deciden por `code`; `message` va en español y se muestra tal cual. Los códigos de cierres son los mismos que lanzaban los triggers de la v1 (`closure_overlap` trae `details.closure_id`).
@@ -67,7 +69,7 @@ La app móvil y el panel de la v2 son **copias** de la v1: misma interfaz, misma
   - La renovación del token es una sola promesa compartida.
   - Si el API responde 401, se renueva una vez y se reintenta.
 - `src/realtime.ts`: WebSocket con reconexión exponencial. Al reconectar se refrescan los cierres.
-- `EXPO_PUBLIC_API_URL` apunta al API. DeepSeek y ORS siguen llamándose desde la app, como en la v1.
+- `EXPO_PUBLIC_API_URL` apunta al API. Los tramos de calle (`routing/openRouteService.ts`) y el asistente (`routing/deepseekIntent.ts`) también pasan por el API: la app no lleva claves de terceros.
 - No hay `ios/` ni `android/`: se generan. Usa `npx expo install` dentro de `apps/mobile`.
 
 ## Panel (`apps/admin`)
@@ -84,9 +86,9 @@ La app móvil y el panel de la v2 son **copias** de la v1: misma interfaz, misma
 | Archivo | Variables |
 | --- | --- |
 | `v2/.env` (compose) | `POSTGRES_*`, `JWT_SECRET`, `API_PORT`, `ADMIN_PORT`, `CLOUDINARY_*` |
-| `apps/api/.env` | `DATABASE_URL`, `JWT_SECRET` (32+ caracteres), `JWT_ACCESS_TTL_SECONDS`, `REFRESH_TOKEN_TTL_DAYS`, `REFRESH_REUSE_GRACE_SECONDS`, `AUTH_RATE_LIMIT_PER_MINUTE`, `AUTH_ACCOUNT_LIMIT_PER_15_MINUTES`, `TRUST_PROXY`, `CLOUDINARY_*` |
+| `apps/api/.env` | `DATABASE_URL`, `JWT_SECRET` (32+ caracteres), `JWT_ACCESS_TTL_SECONDS`, `REFRESH_TOKEN_TTL_DAYS`, `REFRESH_REUSE_GRACE_SECONDS`, `AUTH_RATE_LIMIT_PER_MINUTE`, `AUTH_ACCOUNT_LIMIT_PER_15_MINUTES`, `TRUST_PROXY`, `CLOUDINARY_*`, `ORS_API_KEY`, `DEEPSEEK_API_KEY`, `DEEPSEEK_MODEL` |
 | `apps/admin/.env.local` | `API_URL` (solo servidor) |
-| `apps/mobile/.env` | `EXPO_PUBLIC_API_URL`, `EXPO_PUBLIC_ORS_API_KEY`, `EXPO_PUBLIC_DEEPSEEK_API_KEY`, `EXPO_PUBLIC_POSITION_MODE` |
+| `apps/mobile/.env` | `EXPO_PUBLIC_API_URL`, `EXPO_PUBLIC_POSITION_MODE` |
 
 Nunca subas `.env` ni secretos. Los `.env.example` documentan los nombres.
 
