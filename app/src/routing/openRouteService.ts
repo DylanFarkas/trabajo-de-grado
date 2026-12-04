@@ -32,7 +32,8 @@ export type StreetRouteResult = {
   source: StreetSource;
 };
 
-const ORS_URL = "https://api.openrouteservice.org/v2/directions";
+/** api.openrouteservice.org dejó de existir el 2026-11-24 (responde 410); HeiGIT unificó sus APIs aquí. */
+const ORS_URL = "https://api.heigit.org/openrouteservice/v2/directions";
 const OSRM_URL = "https://router.project-osrm.org/route/v1";
 const STREET_TIMEOUT_MS = 8_000;
 
