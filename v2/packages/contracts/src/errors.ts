@@ -38,6 +38,10 @@ export const ERROR_CODES = [
   "closure_resolved",
   "closure_transition",
   "closure_expiry",
+  // Servicios externos detrás del API
+  "street_route_failed",
+  "assistant_not_configured",
+  "assistant_failed",
 ] as const;
 export type ErrorCode = (typeof ERROR_CODES)[number];
 

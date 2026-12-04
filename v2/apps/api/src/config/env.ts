@@ -28,6 +28,12 @@ export const envSchema = z.object({
   CLOUDINARY_API_KEY: z.string().optional(),
   CLOUDINARY_API_SECRET: z.string().optional(),
   CLOUDINARY_FOLDER: z.string().default("campus/v2/routes"),
+
+  /** Calles fuera del campus. Sin clave se usa solo el respaldo público de OSRM. */
+  ORS_API_KEY: z.string().optional(),
+  /** Asistente de rutas en lenguaje natural. Sin clave el endpoint responde 503. */
+  DEEPSEEK_API_KEY: z.string().optional(),
+  DEEPSEEK_MODEL: z.string().default("deepseek-chat"),
 });
 
 export type Env = z.infer<typeof envSchema>;

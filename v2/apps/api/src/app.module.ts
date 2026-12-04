@@ -13,6 +13,7 @@ import { ApiExceptionFilter } from "./common/api-exception.filter.js";
 import { ConfigModule } from "./config/config.module.js";
 import { ContributionsModule } from "./contributions/contributions.module.js";
 import { DatabaseModule } from "./database/database.module.js";
+import { DirectionsModule } from "./directions/directions.module.js";
 import { HealthModule } from "./health/health.module.js";
 import { RealtimeModule } from "./realtime/realtime.module.js";
 
@@ -29,6 +30,7 @@ import { RealtimeModule } from "./realtime/realtime.module.js";
     ContributionsModule,
     ClosuresModule,
     AdminModule,
+    DirectionsModule,
   ],
   providers: [{ provide: APP_FILTER, useClass: ApiExceptionFilter }],
 })
