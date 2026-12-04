@@ -1,0 +1,10 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "types": ["node"],
+    // nest build borra dist/: sin incremental no queda un .tsbuildinfo que crea que todo está compilado.
+    "incremental": false
+  },
+  "include": ["src", "scripts"],
+  "exclude": ["node_modules", "dist", "test", "**/*.spec.ts"]
+}

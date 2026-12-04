@@ -1,0 +1,34 @@
+{
+  "version": "7",
+  "dialect": "postgresql",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "7",
+      "when": 1796338055076,
+      "tag": "0000_catalog_tables",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1796338076445,
+      "tag": "0001_users_and_refresh_tokens",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796338095279,
+      "tag": "0002_contributions",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1796338122691,
+      "tag": "0003_road_closures_and_segments",
+      "breakpoints": true
+    }
+  ]
+}

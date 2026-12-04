@@ -1,0 +1,385 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import { ActivityIndicator, Animated, Easing, Pressable, Text, View } from "react-native";
+
+import { Icon } from "@/components/Icon";
+import { Button, IconButton } from "@/components/ui/Button";
+import { Notice } from "@/components/ui/parts";
+import { ChromeSurface } from "@/components/ui/Surface";
+import { NUMERIC, T } from "@/components/ui/type";
+import { categoryLabel, type ActiveClosure, type ClosureVote } from "@/closures";
+import { formatDistance } from "@/routing/graph";
+
+type ClosureReportBarProps = {
+  top: number;
+  bottom: number;
+  selectedCount: number;
+  maxSegments: number;
+  hint: string | null;
+  /** Nombres de las vías elegidas, sin el conteo. */
+  placeLabel: string | null;
+  onCancel: () => void;
+  onContinue: () => void;
+  onUndo: () => void;
+  onClear: () => void;
+  onHeight?: (height: number) => void;
+};
+
+/**
+ * Modo selección de tramos: una barra compacta arriba (reemplaza al buscador)
+ * y el panel de progreso y acciones abajo, en la zona del pulgar. El centro
+ * del mapa queda libre para tocar los tramos.
+ */
+export function ClosureReportBar({
+  top,
+  bottom,
+  selectedCount,
+  maxSegments,
+  hint,
+  placeLabel,
+  onCancel,
+  onContinue,
+  onUndo,
+  onClear,
+  onHeight,
+}: ClosureReportBarProps) {
+  const hasSelection = selectedCount > 0;
+  const instruction = hasSelection
+    ? "Toca otro tramo para sumarlo, o uno marcado en rojo para quitarlo."
+    : "Toca un sendero, pasillo o vía del mapa para marcarlo en rojo.";
+
+  return (
+    <>
+      <ChromeSurface
+        radius={28}
+        elevation="float"
+        className="absolute left-4 right-4 z-30"
+        style={{ top }}
+        contentClassName="flex-row items-center py-2 pl-2 pr-2"
+      >
+        <View className="size-9 items-center justify-center rounded-full bg-brand">
+          <Icon name="block" size={18} colorClassName="accent-on-brand" />
+        </View>
+        <View className="ml-2.5 min-w-0 flex-1">
+          <Text className={`${T.calloutStrong} text-ink`} numberOfLines={1}>
+            Reportando vía cerrada
+          </Text>
+          <Text className={`${T.caption} text-muted`} numberOfLines={1}>
+            Paso 1 de 2 · Elige los tramos en el mapa
+          </Text>
+        </View>
+        <IconButton icon="close" accessibilityLabel="Salir del modo reporte" onPress={onCancel} />
+      </ChromeSurface>
+
+      <ChromeSurface
+        radius={28}
+        elevation="raised"
+        className="absolute z-30"
+        style={{ bottom, left: 10, right: 10 }}
+        contentClassName="px-4 pb-4 pt-4"
+        onLayout={(event) => onHeight?.(Math.round(event.nativeEvent.layout.height) + bottom)}
+      >
+        <View className="flex-row items-center">
+          <Text className={`${T.headline} min-w-0 flex-1 text-ink`} numberOfLines={1}>
+            {hasSelection
+              ? selectedCount === 1
+                ? "1 tramo elegido"
+                : `${selectedCount} tramos elegidos`
+              : "Toca la vía cerrada"}
+          </Text>
+          <View className="ml-2 rounded-full bg-fill px-2 py-0.5">
+            <Text className="text-[12px] font-semibold text-ink-2" style={NUMERIC}>
+              {selectedCount}/{maxSegments}
+            </Text>
+          </View>
+        </View>
+
+        {placeLabel ? (
+          <View className="mt-1.5 flex-row items-center">
+            <Icon name="place" size={14} colorClassName="accent-brand" />
+            <Text className={`${T.caption} ml-1 min-w-0 flex-1 text-muted`} numberOfLines={1}>
+              {placeLabel}
+            </Text>
+          </View>
+        ) : null}
+
+        <Notice
+          tone={hint ? "warning" : "neutral"}
+          icon={hint ? "info-outline" : "touch-app"}
+          text={hint ?? instruction}
+          className="mt-3"
+        />
+
+        {hasSelection ? (
+          <View className="mt-2 flex-row">
+            <Button label="Deshacer" icon="undo" size="sm" variant="plain" accessibilityLabel="Deshacer último tramo" onPress={onUndo} />
+            <Button
+              label="Limpiar"
+              icon="delete-outline"
+              size="sm"
+              variant="plain"
+              accessibilityLabel="Quitar todos los tramos"
+              onPress={onClear}
+            />
+          </View>
+        ) : null}
+
+        <View className="mt-3 flex-row">
+          <Button
+            label="Cancelar"
+            variant="secondary"
+            accessibilityLabel="Cancelar reporte"
+            onPress={onCancel}
+            className="flex-1"
+          />
+          <Button
+            label="Continuar"
+            trailingIcon="arrow-forward"
+            variant="brand"
+            accessibilityLabel={hasSelection ? "Continuar: describir el cierre" : "Continuar (elige al menos un tramo)"}
+            disabled={!hasSelection}
+            onPress={onContinue}
+            className="ml-2 flex-[1.4]"
+          />
+        </View>
+      </ChromeSurface>
+    </>
+  );
+}
+
+/** Tiempo que el aviso permanece visible antes de descartarse solo, como tocar la ✕. */
+const PROMPT_AUTO_DISMISS_MS = 10_000;
+
+type ClosurePromptCardProps = {
+  bottom: number;
+  closure: ActiveClosure;
+  distanceM: number;
+  simulated: boolean;
+  onVote: (vote: ClosureVote) => Promise<void>;
+  onDismiss: () => void;
+  onOpen: () => void;
+};
+
+/** Pregunta tipo Waze al pasar cerca de un cierre. No bloquea el mapa ni la ruta. */
+export function ClosurePromptCard({
+  bottom,
+  closure,
+  distanceM,
+  simulated,
+  onVote,
+  onDismiss,
+  onOpen,
+}: ClosurePromptCardProps) {
+  const [busy, setBusy] = useState<ClosureVote | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [exiting, setExiting] = useState(false);
+  const dismissedRef = useRef(false);
+  const deliveredRef = useRef(false);
+  const [progressAnim] = useState(() => new Animated.Value(1));
+  const progressValueRef = useRef(1);
+  const [presenceAnim] = useState(() => new Animated.Value(0));
+
+  useEffect(() => {
+    const id = progressAnim.addListener(({ value }) => {
+      progressValueRef.current = value;
+    });
+    return () => progressAnim.removeListener(id);
+  }, [progressAnim]);
+
+  // Entrada suave: sube desde abajo y aparece, sin montarse de golpe.
+  useEffect(() => {
+    const animation = Animated.spring(presenceAnim, {
+      toValue: 1,
+      damping: 26,
+      stiffness: 260,
+      mass: 0.85,
+      overshootClamping: true,
+      useNativeDriver: true,
+    });
+    animation.start();
+    return () => animation.stop();
+  }, [presenceAnim]);
+
+  const presenceStyle = {
+    opacity: presenceAnim,
+    transform: [
+      { translateY: presenceAnim.interpolate({ inputRange: [0, 1], outputRange: [24, 0] }) },
+      { scale: presenceAnim.interpolate({ inputRange: [0, 1], outputRange: [0.98, 1] }) },
+    ],
+  };
+
+  const deliverDismiss = useCallback(() => {
+    if (deliveredRef.current) return;
+    deliveredRef.current = true;
+    onDismiss();
+  }, [onDismiss]);
+
+  // Salida suave y recién entonces avisar al padre. El timeout es respaldo
+  // por si la animación se cancela antes de terminar.
+  const dismissOnce = useCallback(() => {
+    if (dismissedRef.current) return;
+    dismissedRef.current = true;
+    setExiting(true);
+    progressAnim.stopAnimation();
+    Animated.timing(presenceAnim, {
+      toValue: 0,
+      duration: 180,
+      easing: Easing.in(Easing.cubic),
+      useNativeDriver: true,
+    }).start(({ finished }) => {
+      if (finished) deliverDismiss();
+    });
+    setTimeout(deliverDismiss, 260);
+  }, [deliverDismiss, presenceAnim, progressAnim]);
+
+  // Cuenta regresiva del auto-cierre, animada por frames (fluida, sin
+  // re-renders). Se pausa mientras se guarda un voto o hay un error en
+  // pantalla, para no cerrar el aviso en mitad de la lectura.
+  useEffect(() => {
+    if (busy != null || error || exiting) {
+      progressAnim.stopAnimation();
+      return;
+    }
+    const animation = Animated.timing(progressAnim, {
+      toValue: 0,
+      duration: Math.max(0, progressValueRef.current * PROMPT_AUTO_DISMISS_MS),
+      easing: Easing.linear,
+      useNativeDriver: false,
+    });
+    animation.start(({ finished }) => {
+      if (finished) dismissOnce();
+    });
+    return () => animation.stop();
+  }, [busy, error, exiting, dismissOnce, progressAnim]);
+
+  const progressStyle = {
+    width: progressAnim.interpolate({ inputRange: [0, 1], outputRange: ["0%", "100%"] }),
+  };
+
+  const vote = async (choice: ClosureVote) => {
+    setBusy(choice);
+    setError(null);
+    try {
+      await onVote(choice);
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "No se pudo guardar tu voto.");
+      setBusy(null);
+    }
+  };
+
+  const confirmed = closure.status === "confirmed";
+
+  return (
+    <Animated.View
+      style={[{ position: "absolute", left: 10, right: 10, zIndex: 30, bottom }, presenceStyle]}
+      accessibilityRole="alert"
+    >
+      <ChromeSurface radius={28} elevation="raised" contentClassName="px-4 pb-5 pt-4">
+      <View className="flex-row items-center">
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Ver detalle del cierre"
+          onPress={onOpen}
+          className="min-w-0 flex-1 active:opacity-80"
+        >
+          <View className="flex-row items-center">
+            <View
+              className={`size-11 items-center justify-center rounded-full ${
+                confirmed ? "bg-brand-wash" : "bg-warning-wash"
+              }`}
+            >
+              <Icon
+                name="block"
+                size={22}
+                colorClassName={
+                  confirmed ? "accent-brand" : "accent-warning"
+                }
+              />
+            </View>
+            <View className="ml-2.5 min-w-0 flex-1">
+              <Text className={`${T.headline} text-ink`} numberOfLines={1}>
+                Vía cerrada a {formatDistance(distanceM)}
+              </Text>
+              <Text className={`${T.caption} text-muted`} numberOfLines={1}>
+                {categoryLabel(closure.category)} · {closure.description}
+              </Text>
+            </View>
+          </View>
+        </Pressable>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Ahora no, cerrar aviso"
+          disabled={busy != null || exiting}
+          onPress={dismissOnce}
+          hitSlop={8}
+          className="ml-1 size-8 items-center justify-center rounded-full bg-fill active:opacity-60"
+        >
+          <Icon name="close" size={16} colorClassName="accent-ink-2" />
+        </Pressable>
+      </View>
+
+      {simulated || error ? (
+        <Text
+          className={`mt-1.5 font-sans text-[11px] leading-4 ${
+            error ? "text-brand-ink" : "text-muted"
+          }`}
+          numberOfLines={1}
+        >
+          {error ?? "Modo prueba: validando como si estuvieras aquí"}
+        </Text>
+      ) : null}
+
+      <View className="mt-3 flex-row">
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Ya está abierta"
+          accessibilityState={{ busy: busy === "now_open", disabled: busy != null }}
+          disabled={busy != null || exiting}
+          onPress={() => {
+            void vote("now_open");
+          }}
+          className="h-11 flex-1 flex-row items-center justify-center rounded-full bg-fill active:opacity-80"
+        >
+          {busy === "now_open" ? (
+            <ActivityIndicator size="small" colorClassName="accent-ink" />
+          ) : (
+            <>
+              <Icon name="check-circle-outline" size={18} colorClassName="accent-success" />
+              <Text className="ml-1.5 text-[13px] font-semibold text-ink">Ya está abierta</Text>
+            </>
+          )}
+        </Pressable>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Sigue cerrada"
+          accessibilityState={{ busy: busy === "still_closed", disabled: busy != null }}
+          disabled={busy != null || exiting}
+          onPress={() => {
+            void vote("still_closed");
+          }}
+          className="ml-2 h-11 flex-1 flex-row items-center justify-center rounded-full bg-brand active:opacity-80"
+        >
+          {busy === "still_closed" ? (
+            <ActivityIndicator size="small" colorClassName="accent-white" />
+          ) : (
+            <>
+              <Icon name="block" size={17} colorClassName="accent-white" />
+              <Text className="ml-1.5 text-[13px] font-semibold text-on-brand">Sigue cerrada</Text>
+            </>
+          )}
+        </Pressable>
+      </View>
+
+      <View
+        className="absolute bottom-1.5 left-4 right-4 h-0.75 overflow-hidden rounded-full bg-fill"
+        accessibilityRole="progressbar"
+        accessibilityLabel="Tiempo para que este aviso se cierre solo"
+      >
+        <Animated.View
+          className={`h-full rounded-full ${confirmed ? "bg-brand" : "bg-warning"}`}
+          style={progressStyle}
+        />
+      </View>
+      </ChromeSurface>
+    </Animated.View>
+  );
+}

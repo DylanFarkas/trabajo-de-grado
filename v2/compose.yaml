@@ -1,0 +1,85 @@
+name: rutas-v2
+
+# Por defecto solo levanta Postgres (desarrollo: el API y el admin corren con pnpm).
+# Todo el sistema en contenedores:  docker compose --profile app up --build
+
+x-api-env: &api-env
+  NODE_ENV: production
+  DATABASE_URL: postgres://${POSTGRES_USER:-rutas}:${POSTGRES_PASSWORD:-rutas}@db:5432/${POSTGRES_DB:-rutas}
+  # Sin JWT_SECRET el API no arranca y lo dice en el log (mínimo 32 caracteres).
+  JWT_SECRET: ${JWT_SECRET:-}
+  CLOUDINARY_CLOUD_NAME: ${CLOUDINARY_CLOUD_NAME:-}
+  CLOUDINARY_API_KEY: ${CLOUDINARY_API_KEY:-}
+  CLOUDINARY_API_SECRET: ${CLOUDINARY_API_SECRET:-}
+  CLOUDINARY_FOLDER: ${CLOUDINARY_FOLDER:-campus/v2/routes}
+  ORS_API_KEY: ${ORS_API_KEY:-}
+  DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
+  DEEPSEEK_MODEL: ${DEEPSEEK_MODEL:-deepseek-chat}
+
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-rutas}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-rutas}
+      POSTGRES_DB: ${POSTGRES_DB:-rutas}
+    ports:
+      - "${POSTGRES_PORT:-5433}:5432"
+    volumes:
+      - db-data:/var/lib/postgresql/data
+      - ./docker/postgres/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  # Una sola ejecución: migraciones de Drizzle y semillas (idempotentes) antes de abrir el API.
+  migrate:
+    profiles: ["app"]
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    image: rutas-v2-api
+    environment: *api-env
+    command: ["sh", "-c", "node dist/scripts/migrate.js && node dist/scripts/seed.js"]
+    depends_on:
+      db:
+        condition: service_healthy
+
+  api:
+    profiles: ["app"]
+    image: rutas-v2-api
+    restart: unless-stopped
+    environment:
+      <<: *api-env
+      PORT: 4000
+    ports:
+      - "${API_PORT:-4000}:4000"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:4000/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  admin:
+    profiles: ["app"]
+    build:
+      context: .
+      dockerfile: apps/admin/Dockerfile
+    image: rutas-v2-admin
+    restart: unless-stopped
+    environment:
+      API_URL: http://api:4000
+    ports:
+      - "${ADMIN_PORT:-3100}:3100"
+    depends_on:
+      api:
+        condition: service_healthy
+
+volumes:
+  db-data:

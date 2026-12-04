@@ -1,0 +1,423 @@
+"use server";
+
+import type { AuthTokens } from "@rutas/contracts";
+import { revalidatePath } from "next/cache";
+import { headers } from "next/headers";
+import { redirect } from "next/navigation";
+
+import { api, ApiError } from "@/lib/api";
+import { getSessionProfile } from "@/lib/auth";
+import {
+  CLOSURE_DESCRIPTION_MAX,
+  CLOSURE_DESCRIPTION_MIN,
+  CLOSURE_MAX_SEGMENTS,
+  CLOSURE_NOTE_MAX,
+  CONTRIBUTION_BODY_MAX,
+  CONTRIBUTION_NOTE_MAX,
+  isClosureCategory,
+  isContributionStatus,
+  isKind,
+  isTone,
+} from "@/lib/catalog";
+import { clearTokens, readRefreshToken, storeTokens } from "@/lib/session";
+
+async function adminSession() {
+  const profile = await getSessionProfile();
+  if (!profile || profile.role !== "admin") {
+    throw new Error("Solo un admin puede cambiar el catálogo.");
+  }
+  return { profile };
+}
+
+export type SignInState = { error: string | null; email?: string };
+
+/** Entra con correo y contraseña. Solo una cuenta admin se queda con la sesión del panel. */
+export async function signIn(_state: SignInState, formData: FormData): Promise<SignInState> {
+  const email = String(formData.get("email") ?? "").trim().toLowerCase();
+  const password = String(formData.get("password") ?? "");
+  if (!email || !password) return { error: "Escribe tu correo y tu contraseña.", email };
+
+  const forwardedFor = (await headers()).get("x-forwarded-for");
+  let tokens: AuthTokens;
+  try {
+    tokens = await api<AuthTokens>("/auth/login", {
+      method: "POST",
+      body: { email, password, client: "admin" },
+      headers: forwardedFor ? { "x-forwarded-for": forwardedFor } : {},
+    });
+  } catch (error) {
+    return { error: error instanceof ApiError ? error.message : "No se pudo iniciar sesión.", email };
+  }
+
+  if (tokens.user.role !== "admin") {
+    await api("/auth/logout", { method: "POST", body: { refresh_token: tokens.refresh_token } }).catch(() => {});
+    return {
+      error: `Esta cuenta no es admin. El rol se asigna con el CLI del API: pnpm --filter @rutas/api user:role --email ${email} --role admin`,
+      email,
+    };
+  }
+
+  await storeTokens(tokens);
+  redirect("/");
+}
+
+export async function signOut() {
+  const refreshToken = await readRefreshToken();
+  if (refreshToken) {
+    await api("/auth/logout", { method: "POST", body: { refresh_token: refreshToken } }).catch(() => {});
+  }
+  await clearTokens();
+  redirect("/");
+}
+
+async function writePlaceFicha(formData: FormData, kind: "building" | "space") {
+  await adminSession();
+  const id = String(formData.get("id") ?? "");
+  const name = String(formData.get("name") ?? "").trim();
+  const description = String(formData.get("description") ?? "").trim();
+  const official = formData.get("official") === "on";
+  if (!id || !name) {
+    throw new Error("La ficha necesita código y nombre.");
+  }
+
+  // Ficha y categorías en una sola transacción del API.
+  await api(`/admin/places/${encodeURIComponent(id)}`, {
+    method: "PUT",
+    body: {
+      name,
+      kind,
+      description: description || null,
+      official,
+      category_ids: formData.getAll("category_id").map(String),
+    },
+  });
+
+  revalidatePath("/places");
+  revalidatePath(`/places/${id}`);
+  revalidatePath("/espacios");
+  revalidatePath(`/espacios/${id}`);
+  return id;
+}
+
+export async function updatePlace(formData: FormData) {
+  const kind = String(formData.get("kind") ?? "");
+  if (!isKind(kind)) {
+    throw new Error("La ficha necesita un tipo.");
+  }
+  await writePlaceFicha(formData, kind);
+  redirect("/places");
+}
+
+export async function updateSpace(formData: FormData) {
+  await writePlaceFicha(formData, "space");
+  redirect("/espacios");
+}
+
+export async function createCategory(formData: FormData) {
+  await adminSession();
+  const id = String(formData.get("id") ?? "").trim();
+  const name = String(formData.get("name") ?? "").trim();
+  const description = String(formData.get("description") ?? "").trim();
+  const tone = String(formData.get("tone") ?? "");
+  if (!/^[a-z0-9_]+$/.test(id) || !name || !isTone(tone)) {
+    throw new Error("El id va en minúsculas (comida). Elige un tono válido.");
+  }
+
+  // El API la pone al final del orden.
+  await api("/admin/categories", {
+    method: "POST",
+    body: { id, name, description: description || null, tone, active: formData.get("active") === "on" },
+  });
+  revalidatePath("/categories");
+  revalidatePath(`/categories/${id}`);
+  redirect(`/categories/${id}`);
+}
+
+export async function updateCategory(formData: FormData) {
+  await adminSession();
+  const id = String(formData.get("id") ?? "");
+  const name = String(formData.get("name") ?? "").trim();
+  const description = String(formData.get("description") ?? "").trim();
+  const tone = String(formData.get("tone") ?? "");
+  if (!id || !name || !isTone(tone)) {
+    throw new Error("La categoría necesita nombre y tono.");
+  }
+
+  await api(`/admin/categories/${encodeURIComponent(id)}`, {
+    method: "PUT",
+    body: { name, description: description || null, tone, active: formData.get("active") === "on" },
+  });
+  revalidatePath("/categories");
+  revalidatePath(`/categories/${id}`);
+  redirect("/categories");
+}
+
+export async function moveCategory(formData: FormData) {
+  await adminSession();
+  const id = String(formData.get("id") ?? "");
+  const direction = String(formData.get("direction") ?? "");
+  if (!id || (direction !== "up" && direction !== "down")) {
+    throw new Error("No se pudo mover la categoría.");
+  }
+
+  await api(`/admin/categories/${encodeURIComponent(id)}/move`, { method: "POST", body: { direction } });
+  revalidatePath("/categories");
+}
+
+export async function deleteCategory(formData: FormData) {
+  await adminSession();
+  const id = String(formData.get("id") ?? "");
+  await api(`/admin/categories/${encodeURIComponent(id)}`, { method: "DELETE" });
+  revalidatePath("/categories");
+  revalidatePath("/places");
+  redirect("/categories");
+}
+
+function routeFields(formData: FormData) {
+  const name = String(formData.get("name") ?? "").trim();
+  const description = String(formData.get("description") ?? "").trim();
+  const published = formData.get("published") === "on";
+  const placeIds: string[] = [];
+  for (const value of formData.getAll("place_id")) {
+    const placeId = String(value);
+    if (placeId && !placeIds.includes(placeId)) placeIds.push(placeId);
+  }
+  if (!name) throw new Error("La ruta necesita un nombre.");
+  if (published && placeIds.length < 2) {
+    throw new Error("Para publicar hacen falta al menos dos sitios distintos.");
+  }
+  return { name, description: description || null, published, placeIds };
+}
+
+/** Sube, cambia o quita la miniatura. Sin cambios si no hay archivo ni "quitar". */
+async function updateImage(routeId: number, formData: FormData) {
+  const file = formData.get("image");
+  if (file instanceof File && file.size > 0) {
+    const upload = new FormData();
+    upload.set("image", file, file.name);
+    await api(`/admin/routes/${routeId}/image`, { method: "PUT", body: upload });
+  } else if (formData.get("remove_image") === "on") {
+    await api(`/admin/routes/${routeId}/image`, { method: "DELETE" });
+  }
+}
+
+export async function saveRoute(formData: FormData) {
+  await adminSession();
+  const fields = routeFields(formData);
+  const rawId = String(formData.get("id") ?? "").trim();
+  let routeId = Number(rawId);
+  const body = {
+    name: fields.name,
+    description: fields.description,
+    published: fields.published,
+    place_ids: fields.placeIds,
+  };
+
+  // La ruta y sus paradas se guardan juntas en el API; la miniatura va después.
+  if (!rawId) {
+    routeId = (await api<{ id: number }>("/admin/routes", { method: "POST", body })).id;
+  } else {
+    if (!Number.isFinite(routeId)) throw new Error("La ruta no existe.");
+    await api(`/admin/routes/${routeId}`, { method: "PUT", body });
+  }
+
+  await updateImage(routeId, formData);
+  revalidatePath("/routes");
+  revalidatePath(`/routes/${routeId}`);
+  redirect(`/routes/${routeId}`);
+}
+
+export async function deleteRoute(formData: FormData) {
+  await adminSession();
+  const routeId = Number(formData.get("id"));
+  if (!Number.isFinite(routeId)) throw new Error("La ruta no existe.");
+  await api(`/admin/routes/${routeId}`, { method: "DELETE" });
+  revalidatePath("/routes");
+  redirect("/routes");
+}
+
+function contributionFields(formData: FormData) {
+  const body = String(formData.get("body") ?? "").trim();
+  if (!body) throw new Error("La información necesita un texto.");
+  if (body.length > CONTRIBUTION_BODY_MAX) {
+    throw new Error(`El texto admite hasta ${CONTRIBUTION_BODY_MAX} caracteres.`);
+  }
+  return { body };
+}
+
+function revalidateContribution(placeId: string) {
+  revalidatePath("/contributions");
+  revalidatePath(`/places/${placeId}`);
+  revalidatePath(`/espacios/${placeId}`);
+}
+
+/** Crea (ya publicada) o edita información contextual de un espacio. */
+export async function saveContribution(formData: FormData) {
+  await adminSession();
+  const fields = contributionFields(formData);
+  const rawId = String(formData.get("id") ?? "").trim();
+
+  if (!rawId) {
+    const placeId = String(formData.get("place_id") ?? "").trim();
+    if (!placeId) throw new Error("Elige el espacio de esta información.");
+    const { id } = await api<{ id: number }>("/admin/contributions", {
+      method: "POST",
+      body: { place_id: placeId, body: fields.body },
+    });
+    revalidateContribution(placeId);
+    redirect(`/contributions/${id}`);
+  }
+
+  const id = Number(rawId);
+  if (!Number.isFinite(id)) throw new Error("La información no existe.");
+  const { place_id } = await api<{ place_id: string }>(`/admin/contributions/${id}`, {
+    method: "PATCH",
+    body: { body: fields.body },
+  });
+  revalidateContribution(place_id);
+  redirect(`/contributions/${id}`);
+}
+
+export async function setContributionActive(formData: FormData) {
+  await adminSession();
+  const id = Number(formData.get("id"));
+  const active = formData.get("active") === "on";
+  if (!Number.isFinite(id)) throw new Error("La información no existe.");
+
+  const { place_id } = await api<{ place_id: string }>(`/admin/contributions/${id}/active`, {
+    method: "PATCH",
+    body: { active },
+  });
+  revalidateContribution(place_id);
+  revalidatePath(`/contributions/${id}`);
+  redirect(`/contributions/${id}`);
+}
+
+export async function reviewContribution(formData: FormData) {
+  await adminSession();
+  const id = Number(formData.get("id"));
+  const decision = String(formData.get("decision") ?? "");
+  const note = String(formData.get("review_note") ?? "").trim();
+  if (!Number.isFinite(id) || !isContributionStatus(decision)) {
+    throw new Error("No se pudo revisar la información.");
+  }
+  if (note.length > CONTRIBUTION_NOTE_MAX) {
+    throw new Error(`La nota admite hasta ${CONTRIBUTION_NOTE_MAX} caracteres.`);
+  }
+
+  // El API fija revisor y fecha (o los limpia si vuelve a pendiente).
+  const { place_id } = await api<{ place_id: string }>(`/admin/contributions/${id}/review`, {
+    method: "POST",
+    body: { status: decision, review_note: note || null },
+  });
+  revalidateContribution(place_id);
+  redirect("/contributions");
+}
+
+export async function deleteContribution(formData: FormData) {
+  await adminSession();
+  const id = Number(formData.get("id"));
+  if (!Number.isFinite(id)) throw new Error("La información no existe.");
+  try {
+    const { place_id } = await api<{ place_id: string }>(`/admin/contributions/${id}`, { method: "DELETE" });
+    revalidateContribution(place_id);
+  } catch (error) {
+    if (!(error instanceof ApiError && error.status === 404)) throw error;
+    revalidatePath("/contributions");
+  }
+  redirect("/contributions");
+}
+
+const SEGMENT_KEY = /^(osm|pasillo):[0-9]+$/;
+const CLOSURE_MAX_HOURS = 90 * 24;
+
+export type ClosureFormState = { error: string | null; existingId?: number | null };
+
+/** Los códigos del API son los mismos de la v1; el mensaje ya viene en español. */
+function closureErrorMessage(error: unknown): ClosureFormState {
+  if (error instanceof ApiError && error.code === "closure_overlap") {
+    return {
+      error: "Uno de los tramos ya tiene un cierre activo. Ábrelo para confirmarlo o extenderlo.",
+      existingId: Number(error.details?.closure_id) || null,
+    };
+  }
+  return { error: error instanceof Error ? error.message : "No se pudo guardar el cierre." };
+}
+
+function revalidateClosures(id?: number) {
+  revalidatePath("/closures");
+  if (id != null) revalidatePath(`/closures/${id}`);
+}
+
+export async function createAdminClosure(
+  _state: ClosureFormState,
+  formData: FormData,
+): Promise<ClosureFormState> {
+  await adminSession();
+  let keys: unknown;
+  try {
+    keys = JSON.parse(String(formData.get("segment_keys") ?? "[]"));
+  } catch {
+    keys = [];
+  }
+  const segmentKeys = Array.isArray(keys)
+    ? [...new Set(keys.filter((key): key is string => typeof key === "string" && SEGMENT_KEY.test(key)))]
+    : [];
+  const category = String(formData.get("category") ?? "");
+  const description = String(formData.get("description") ?? "").trim();
+  const hours = Number(formData.get("duration_hours"));
+
+  if (segmentKeys.length === 0) return { error: "Elige al menos un tramo en el mapa." };
+  if (segmentKeys.length > CLOSURE_MAX_SEGMENTS) {
+    return { error: `Un cierre admite hasta ${CLOSURE_MAX_SEGMENTS} tramos.` };
+  }
+  if (!isClosureCategory(category)) return { error: "Elige el motivo del cierre." };
+  if (description.length < CLOSURE_DESCRIPTION_MIN || description.length > CLOSURE_DESCRIPTION_MAX) {
+    return {
+      error: `La descripción debe tener entre ${CLOSURE_DESCRIPTION_MIN} y ${CLOSURE_DESCRIPTION_MAX} caracteres.`,
+    };
+  }
+  if (!Number.isFinite(hours) || hours < 1 || hours > CLOSURE_MAX_HOURS) {
+    return { error: "Elige cuánto dura el cierre." };
+  }
+
+  let id: number;
+  try {
+    ({ id } = await api<{ id: number }>("/admin/closures", {
+      method: "POST",
+      body: { segment_keys: segmentKeys, category, description, duration_hours: Math.round(hours) },
+    }));
+  } catch (error) {
+    return closureErrorMessage(error);
+  }
+  revalidateClosures();
+  redirect(`/closures/${id}`);
+}
+
+export async function resolveClosure(formData: FormData) {
+  await adminSession();
+  const id = Number(formData.get("id"));
+  const decision = String(formData.get("decision") ?? "");
+  const note = String(formData.get("review_note") ?? "").trim();
+  if (!Number.isInteger(id) || !["confirmed", "rejected", "reopened"].includes(decision)) {
+    throw new Error("No se pudo resolver el cierre.");
+  }
+  if (note.length > CLOSURE_NOTE_MAX) {
+    throw new Error(`La nota admite hasta ${CLOSURE_NOTE_MAX} caracteres.`);
+  }
+  await api(`/admin/closures/${id}/resolve`, { method: "POST", body: { decision, review_note: note || null } });
+  revalidateClosures(id);
+  redirect(`/closures/${id}`);
+}
+
+export async function extendClosure(formData: FormData) {
+  await adminSession();
+  const id = Number(formData.get("id"));
+  const hours = Number(formData.get("duration_hours"));
+  if (!Number.isInteger(id) || !Number.isFinite(hours) || hours < 1 || hours > CLOSURE_MAX_HOURS) {
+    throw new Error("Elige cuánto más dura el cierre.");
+  }
+  await api(`/admin/closures/${id}/extend`, { method: "POST", body: { duration_hours: Math.round(hours) } });
+  revalidateClosures(id);
+  redirect(`/closures/${id}`);
+}

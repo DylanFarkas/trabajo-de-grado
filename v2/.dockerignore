@@ -1,0 +1,13 @@
+# Solo entra al contexto lo que necesitan el API y el admin.
+**/node_modules
+**/dist
+**/.next
+**/.turbo
+**/coverage
+**/*.tsbuildinfo
+**/.env
+**/.env.*
+!**/.env.example
+apps/mobile
+docker/postgres/data
+.git
