@@ -129,3 +129,47 @@ export type MyClosureRow = {
 export type MyClosureVoteRow = { closure_id: number; vote: ClosureVote };
 
 export type ClosureVoteResult = { status: ClosureStatus; confirm_score: number; deny_score: number };
+
+// ---------------------------------------------------------------------------
+// Panel
+// ---------------------------------------------------------------------------
+
+type ClosurePerson = { full_name: string | null; email: string | null } | null;
+
+export type AdminClosureRow = {
+  id: number;
+  source: ClosureSource;
+  category: ClosureCategory;
+  description: string;
+  status: ClosureStatus;
+  confirm_score: number;
+  deny_score: number;
+  created_at: string;
+  expires_at: string;
+  closure_segments: { segment_key: string }[];
+  reporter: (NonNullable<ClosurePerson> & { reputation: number }) | null;
+};
+
+export type AdminClosureDetail = {
+  closure: Omit<AdminClosureRow, "reporter"> & {
+    on_site_report: boolean;
+    position_source: string;
+    estimated_hours: number | null;
+    review_note: string | null;
+    resolved_at: string | null;
+    confirmed_at: string | null;
+    last_confirmed_at: string | null;
+    reporter: AdminClosureRow["reporter"];
+    resolver: ClosurePerson;
+  };
+  votes: {
+    vote: ClosureVote;
+    on_site: boolean;
+    position_source: string;
+    updated_at: string;
+    voter: ClosurePerson;
+  }[];
+};
+
+/** Tramos ocupados por cierres vivos, para el mapa de "Cerrar tramos". */
+export type BusyClosureRow = { id: number; status: ClosureStatus; closure_segments: { segment_key: string }[] };

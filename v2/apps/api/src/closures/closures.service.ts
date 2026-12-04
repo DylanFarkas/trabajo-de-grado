@@ -5,6 +5,7 @@ import {
   type ClosureCategory,
   type MyClosureRow,
   type MyClosureVoteRow,
+  type ClosureResolution,
   type ClosureVote,
   type ClosureVoteResult,
   type PositionSource,
@@ -20,6 +21,8 @@ import { closureSegments, closureVotes, roadClosures, users } from "../database/
 import { advisoryXactLock, transactionNow, type Executor } from "../database/transaction.js";
 import { ClosureEvents } from "../realtime/closure-events.js";
 import {
+  applyAdminExtension,
+  applyAdminResolution,
   checkCanVote,
   checkReportLimits,
   closureNotFound,
@@ -278,6 +281,37 @@ export class ClosuresService {
       grouped.set(row.closureId, list);
     }
     return grouped;
+  }
+
+  /**
+   * Un admin confirma, rechaza o reabre (termina) un cierre. La nota siempre se guarda; un cierre
+   * que ya terminó solo admite cambiar la nota. Si cambia el estado se liquida la reputación.
+   */
+  async resolve(admin: RequestUser, closureId: number, decision: ClosureResolution, note: string | null) {
+    await this.db.transaction(async (tx) => {
+      const now = await transactionNow(tx);
+      const closure = toClosureState(await lockClosure(tx, closureId));
+      const patch = applyAdminResolution(closure, decision, note, admin.id, now);
+      await tx.update(roadClosures).set({ ...patch, updatedAt: now }).where(eq(roadClosures.id, closureId));
+      if (patch.status) {
+        const updated: ClosureState = { ...closure, ...patch };
+        await applyReputation(tx, reputationDeltas(closure, updated, await votesOf(tx, closureId)));
+      }
+    });
+    this.events.changed();
+    return { id: closureId };
+  }
+
+  /** Nueva fecha de fin desde ahora, con el tope de 90 días. */
+  async extend(closureId: number, hours: number) {
+    await this.db.transaction(async (tx) => {
+      const now = await transactionNow(tx);
+      const closure = toClosureState(await lockClosure(tx, closureId));
+      const patch = applyAdminExtension(closure, hours, now);
+      await tx.update(roadClosures).set({ ...patch, updatedAt: now }).where(eq(roadClosures.id, closureId));
+    });
+    this.events.changed();
+    return { id: closureId };
   }
 
   /** Reportes abiertos de la persona y reportes de las últimas 24 h. */
