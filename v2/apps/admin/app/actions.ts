@@ -20,7 +20,6 @@ import {
   isTone,
 } from "@/lib/catalog";
 import { clearTokens, readRefreshToken, storeTokens } from "@/lib/session";
-import { createClient } from "@/lib/supabase/server";
 
 async function adminSession() {
   const profile = await getSessionProfile();
@@ -28,11 +27,6 @@ async function adminSession() {
     throw new Error("Solo un admin puede cambiar el catálogo.");
   }
   return { profile };
-}
-
-async function adminClient() {
-  await adminSession();
-  return createClient();
 }
 
 export type SignInState = { error: string | null; email?: string };
@@ -339,16 +333,15 @@ const CLOSURE_MAX_HOURS = 90 * 24;
 
 export type ClosureFormState = { error: string | null; existingId?: number | null };
 
-function closureErrorMessage(error: { message: string; details?: string | null }) {
-  const detail = error.details?.trim();
-  if (error.message === "closure_overlap") {
+/** Los códigos del API son los mismos de la v1; el mensaje ya viene en español. */
+function closureErrorMessage(error: unknown): ClosureFormState {
+  if (error instanceof ApiError && error.code === "closure_overlap") {
     return {
       error: "Uno de los tramos ya tiene un cierre activo. Ábrelo para confirmarlo o extenderlo.",
-      existingId: Number(detail) || null,
+      existingId: Number(error.details?.closure_id) || null,
     };
   }
-  if (error.message.startsWith("closure_") && detail) return { error: detail };
-  return { error: error.message };
+  return { error: error instanceof Error ? error.message : "No se pudo guardar el cierre." };
 }
 
 function revalidateClosures(id?: number) {
@@ -360,7 +353,7 @@ export async function createAdminClosure(
   _state: ClosureFormState,
   formData: FormData,
 ): Promise<ClosureFormState> {
-  const supabase = await adminClient();
+  await adminSession();
   let keys: unknown;
   try {
     keys = JSON.parse(String(formData.get("segment_keys") ?? "[]"));
@@ -388,23 +381,21 @@ export async function createAdminClosure(
     return { error: "Elige cuánto dura el cierre." };
   }
 
-  const { data, error } = await supabase.rpc("report_closure", {
-    p_segment_keys: segmentKeys,
-    p_category: category,
-    p_description: description,
-    p_on_site: false,
-    p_position_source: "simulated",
-    p_estimated_hours: Math.min(720, Math.round(hours)),
-    p_as_admin: true,
-    p_expires_at: new Date(Date.now() + hours * 3_600_000).toISOString(),
-  });
-  if (error) return closureErrorMessage(error);
+  let id: number;
+  try {
+    ({ id } = await api<{ id: number }>("/admin/closures", {
+      method: "POST",
+      body: { segment_keys: segmentKeys, category, description, duration_hours: Math.round(hours) },
+    }));
+  } catch (error) {
+    return closureErrorMessage(error);
+  }
   revalidateClosures();
-  redirect(`/closures/${Number(data)}`);
+  redirect(`/closures/${id}`);
 }
 
 export async function resolveClosure(formData: FormData) {
-  const supabase = await adminClient();
+  await adminSession();
   const id = Number(formData.get("id"));
   const decision = String(formData.get("decision") ?? "");
   const note = String(formData.get("review_note") ?? "").trim();
@@ -414,27 +405,19 @@ export async function resolveClosure(formData: FormData) {
   if (note.length > CLOSURE_NOTE_MAX) {
     throw new Error(`La nota admite hasta ${CLOSURE_NOTE_MAX} caracteres.`);
   }
-  const { error } = await supabase
-    .from("road_closures")
-    .update({ status: decision, review_note: note || null })
-    .eq("id", id);
-  if (error) throw new Error(closureErrorMessage(error).error);
+  await api(`/admin/closures/${id}/resolve`, { method: "POST", body: { decision, review_note: note || null } });
   revalidateClosures(id);
   redirect(`/closures/${id}`);
 }
 
 export async function extendClosure(formData: FormData) {
-  const supabase = await adminClient();
+  await adminSession();
   const id = Number(formData.get("id"));
   const hours = Number(formData.get("duration_hours"));
   if (!Number.isInteger(id) || !Number.isFinite(hours) || hours < 1 || hours > CLOSURE_MAX_HOURS) {
     throw new Error("Elige cuánto más dura el cierre.");
   }
-  const { error } = await supabase
-    .from("road_closures")
-    .update({ expires_at: new Date(Date.now() + hours * 3_600_000).toISOString() })
-    .eq("id", id);
-  if (error) throw new Error(closureErrorMessage(error).error);
+  await api(`/admin/closures/${id}/extend`, { method: "POST", body: { duration_hours: Math.round(hours) } });
   revalidateClosures(id);
   redirect(`/closures/${id}`);
 }

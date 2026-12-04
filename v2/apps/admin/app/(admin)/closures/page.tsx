@@ -6,21 +6,11 @@ import { PageHeader } from "@/components/layout/page-header";
 import { buttonClass } from "@/components/ui/button";
 import { CLOSURE_OPEN_STATUSES } from "@/lib/catalog";
 import { cn } from "@/lib/cn";
-import { createClient } from "@/lib/supabase/server";
+import type { AdminClosureRow } from "@rutas/contracts";
 
-type Row = {
-  id: number;
-  source: "community" | "admin";
-  category: string;
-  description: string;
-  status: string;
-  confirm_score: number;
-  deny_score: number;
-  created_at: string;
-  expires_at: string;
-  closure_segments: { segment_key: string }[];
-  reporter: { full_name: string | null; email: string | null; reputation: number } | null;
-};
+import { apiOrError } from "@/lib/api";
+
+type Row = AdminClosureRow;
 
 const TABS = [
   { id: "attention", label: "Requieren atención" },
@@ -44,15 +34,7 @@ export default async function ClosuresPage({
 }) {
   const params = await searchParams;
   const tab: Tab = isTab(params.tab) ? params.tab : "attention";
-  const supabase = await createClient();
-  const { data, error } = await supabase
-    .from("road_closures")
-    .select(
-      "id, source, category, description, status, confirm_score, deny_score, created_at, expires_at, closure_segments(segment_key), reporter:profiles!reported_by(full_name, email, reputation)",
-    )
-    .order("created_at", { ascending: false })
-    .limit(300)
-    .overrideTypes<Row[], { merge: false }>();
+  const { data, error } = await apiOrError<Row[]>("/admin/closures?limit=300");
 
   const now = new Date().getTime();
   const rows = data ?? [];
@@ -139,7 +121,7 @@ export default async function ClosuresPage({
         })}
       </nav>
 
-      <QueryError message={error?.message} />
+      <QueryError message={error} />
       <div className="mt-4">
         <ClosuresTable key={tab} rows={byTab[tab]} />
       </div>

@@ -16,39 +16,11 @@ import {
   closureStatusTone,
 } from "@/lib/catalog";
 import { formatDateTime } from "@/lib/format";
-import { createClient } from "@/lib/supabase/server";
+import type { AdminClosureDetail } from "@rutas/contracts";
+
+import { apiOrNull } from "@/lib/api";
 
 type Person = { full_name: string | null; email: string | null; reputation?: number } | null;
-
-type Detail = {
-  id: number;
-  source: "community" | "admin";
-  category: string;
-  description: string;
-  status: string;
-  on_site_report: boolean;
-  position_source: string;
-  estimated_hours: number | null;
-  confirm_score: number;
-  deny_score: number;
-  review_note: string | null;
-  resolved_at: string | null;
-  confirmed_at: string | null;
-  last_confirmed_at: string | null;
-  expires_at: string;
-  created_at: string;
-  closure_segments: { segment_key: string }[];
-  reporter: Person;
-  resolver: Person;
-};
-
-type Vote = {
-  vote: "still_closed" | "now_open";
-  on_site: boolean;
-  position_source: string;
-  updated_at: string;
-  voter: Person;
-};
 
 const cardClass = "grid gap-4 rounded-2xl bg-[#ffffff] border border-zinc-200 dark:border-none p-6 dark:bg-[#171717]";
 
@@ -57,24 +29,9 @@ export default async function ClosurePage({ params }: { params: Promise<{ id: st
   const numericId = Number(id);
   if (!Number.isInteger(numericId)) notFound();
 
-  const supabase = await createClient();
-  const [{ data }, { data: votes }] = await Promise.all([
-    supabase
-      .from("road_closures")
-      .select(
-        "id, source, category, description, status, on_site_report, position_source, estimated_hours, confirm_score, deny_score, review_note, resolved_at, confirmed_at, last_confirmed_at, expires_at, created_at, closure_segments(segment_key), reporter:profiles!reported_by(full_name, email, reputation), resolver:profiles!resolved_by(full_name, email)",
-      )
-      .eq("id", numericId)
-      .maybeSingle()
-      .overrideTypes<Detail, { merge: false }>(),
-    supabase
-      .from("closure_votes")
-      .select("vote, on_site, position_source, updated_at, voter:profiles!voter_id(full_name, email)")
-      .eq("closure_id", numericId)
-      .order("updated_at", { ascending: false })
-      .overrideTypes<Vote[], { merge: false }>(),
-  ]);
-  if (!data) notFound();
+  const detail = await apiOrNull<AdminClosureDetail>(`/admin/closures/${numericId}`);
+  if (!detail) notFound();
+  const { closure: data, votes } = detail;
 
   const person = (row: Person) => row?.full_name ?? row?.email ?? "—";
   const expired = new Date(data.expires_at) <= new Date();
