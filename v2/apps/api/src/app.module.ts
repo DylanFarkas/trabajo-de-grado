@@ -5,6 +5,7 @@ import { APP_FILTER } from "@nestjs/core";
 import { ScheduleModule } from "@nestjs/schedule";
 
 import { AdminModule } from "./admin/admin.module.js";
+import { AssistantModule } from "./assistant/assistant.module.js";
 import { AuthModule } from "./auth/auth.module.js";
 import { CampusModule } from "./campus/campus.module.js";
 import { CatalogModule } from "./catalog/catalog.module.js";
@@ -31,6 +32,7 @@ import { RealtimeModule } from "./realtime/realtime.module.js";
     ClosuresModule,
     AdminModule,
     DirectionsModule,
+    AssistantModule,
   ],
   providers: [{ provide: APP_FILTER, useClass: ApiExceptionFilter }],
 })
