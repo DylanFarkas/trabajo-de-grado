@@ -6,10 +6,16 @@ La v1 (`app/`, `admin/`) sigue evolucionando. La app y el panel de la v2 son cop
 
 | Origen | Destino | Commit de la v1 sincronizado |
 | --- | --- | --- |
-| `app/` | `v2/apps/mobile/` | `1b80639` |
-| `admin/` | `v2/apps/admin/` | `1b80639` |
+| `app/` | `v2/apps/mobile/` | `75d674c` |
+| `admin/` | `v2/apps/admin/` | `75d674c` |
 
 Actualiza esta tabla cada vez que portes cambios.
+
+Commits de la v1 revisados que no se aplicaron (la v2 ya los resuelve de otra forma):
+
+| Commit | Por qué no se aplicó |
+| --- | --- |
+| `75d674c` fix: nueva URL de openrouteservice | En la v2 las calles las resuelve el API (`apps/api/src/directions/street-route.ts`), que ya usa `api.heigit.org/openrouteservice` |
 
 ## Cómo portar
 
