@@ -1,9 +1,9 @@
+import type { AssistantIntentResponse } from "@rutas/contracts";
+
+import { api, ApiError } from "@/api";
 import type { CampusDestination } from "@/destinations";
 import type { SpaceKind } from "@/types/campus";
 import type { StreetProfile } from "./openRouteService";
-
-const DEEPSEEK_URL = "https://api.deepseek.com/chat/completions";
-const DEFAULT_MODEL = "deepseek-chat";
 
 export type PlaceCatalogEntry = {
   id: string;
@@ -39,56 +39,6 @@ export function buildPlaceCatalog(destinations: CampusDestination[]): PlaceCatal
     spaceKind: item.spaceKind,
   }));
 }
-
-function getApiKey(): string {
-  const key = process.env.EXPO_PUBLIC_DEEPSEEK_API_KEY?.trim();
-  if (!key) {
-    throw new RouteIntentError(
-      "Falta EXPO_PUBLIC_DEEPSEEK_API_KEY en el archivo .env (reinicia Expo tras agregarla)",
-    );
-  }
-  return key;
-}
-
-function getModel(): string {
-  return process.env.EXPO_PUBLIC_DEEPSEEK_MODEL?.trim() || DEFAULT_MODEL;
-}
-
-function buildSystemPrompt(catalog: PlaceCatalogEntry[]): string {
-  const lines = catalog.map((place) => {
-    const code = place.code ? ` code=${place.code}` : "";
-    const kind =
-      place.kind === "space" && place.spaceKind
-        ? ` kind=space tipo=${place.spaceKind}`
-        : " kind=building";
-    return `- id=${place.id}${kind}${code} title="${place.title}"`;
-  });
-
-  return [
-    "Eres un intérprete de rutas del campus Universidad del Valle (Cali).",
-    "Tu única tarea es convertir el pedido del usuario en JSON con IDs del catálogo.",
-    "No inventes IDs. Solo usa ids de la lista.",
-    "Resuelve alias comunes: biblioteca→Biblioteca Central, códigos como B13/E19, nombres de edificios.",
-    "El catálogo también incluye espacios (parqueaderos, baños y canchas). Un espacio concreto se resuelve por su id, etiqueta o nombre: P9, Parqueadero 9.",
-    "Si piden el más cercano de un tipo sin nombrar uno (el parqueadero, un baño, la cancha, el parqueadero de bicicletas o de motos más cercano), destinationPlaceId=null y destinationSpaceKind es bano, parqueadero, parqueadero_bici, parqueadero_moto o cancha. parqueadero es solo de carros; parqueadero_bici es el de bicicletas; parqueadero_moto es el de motos (P14). Si nombran un parqueadero de bicicletas o de motos concreto, resuélvelo por su id. No elijas un edificio aunque su nombre contenga esa palabra.",
-    "Si el destino es un sitio concreto, destinationSpaceKind=null.",
-    "Si el usuario solo menciona destino, originPlaceId debe ser null.",
-    "Si no puedes resolver el destino con confianza, destinationPlaceId=null, destinationSpaceKind=null y escribe clarification en español.",
-    "profile: foot-walking (pie, caminar), cycling-regular (bici, bicicleta, cicla), driving-car (carro, auto) o driving-motorcycle (moto, motocicleta); null si no se indica. Ir en bici a un lugar es profile=cycling-regular con ese lugar de destino, no el parqueadero de bicicletas. En moto solo aplica al llegar al campus (deja la moto en P14); el asistente opera dentro del campus, así que si piden moto aclara que usen la ficha de ruta desde fuera.",
-    "Responde SOLO JSON válido con esta forma exacta:",
-    '{"originPlaceId":string|null,"destinationPlaceId":string|null,"destinationSpaceKind":"bano"|"parqueadero"|"parqueadero_bici"|"parqueadero_moto"|"cancha"|null,"profile":"foot-walking"|"cycling-regular"|"driving-car"|"driving-motorcycle"|null,"confidence":number,"clarification":string|null}',
-    "",
-    "Catálogo de lugares:",
-    ...lines,
-  ].join("\n");
-}
-
-type DeepSeekChatResponse = {
-  choices?: Array<{
-    message?: { content?: string | null };
-  }>;
-  error?: { message?: string };
-};
 
 function parseJsonContent(raw: string): unknown {
   const trimmed = raw.trim();
@@ -159,7 +109,7 @@ function normalizeIntent(data: unknown): RouteIntent {
 }
 
 /**
- * Ask DeepSeek to map a natural-language campus route request to catalog place IDs.
+ * Ask DeepSeek (through the v2 API) to map a natural-language campus route request to catalog place IDs.
  */
 export async function parseRouteIntent(
   userText: string,
@@ -173,35 +123,16 @@ export async function parseRouteIntent(
     throw new RouteIntentError("No hay lugares del campus cargados");
   }
 
-  const apiKey = getApiKey();
-  const response = await fetch(DEEPSEEK_URL, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${apiKey}`,
-    },
-    body: JSON.stringify({
-      model: getModel(),
-      messages: [
-        { role: "system", content: buildSystemPrompt(catalog) },
-        { role: "user", content: text },
-      ],
-      response_format: { type: "json_object" },
-      temperature: 0.1,
-      max_tokens: 400,
-      stream: false,
-    }),
-  });
-
-  const payload = (await response.json()) as DeepSeekChatResponse;
-  if (!response.ok) {
-    const message = payload.error?.message ?? `DeepSeek HTTP ${response.status}`;
-    throw new RouteIntentError(message);
-  }
-
-  const content = payload.choices?.[0]?.message?.content;
-  if (!content) {
-    throw new RouteIntentError("El asistente no devolvió una respuesta");
+  // El API arma el prompt con el catálogo y llama a DeepSeek con su propia clave.
+  let content: string;
+  try {
+    ({ content } = await api<AssistantIntentResponse>("/assistant/intent", {
+      method: "POST",
+      body: { text, catalog },
+      timeoutMs: 30_000,
+    }));
+  } catch (error) {
+    throw new RouteIntentError(error instanceof ApiError || error instanceof Error ? error.message : "El asistente no respondió");
   }
 
   return applyNearestSpaceHint(text, normalizeIntent(parseJsonContent(content)));
